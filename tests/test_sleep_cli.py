@@ -6,12 +6,8 @@ import unittest
 from aiohttp import web
 
 from .daemon_support import eventually
-from .sleep_support import APP, WATCHDOG, sleep_fixture
+from .sleep_support import APP, WATCHDOG, idle, sleep_fixture
 from .wake_support import ORIGINAL
-
-
-def idle(seconds):
-    return web.json_response({"idle_seconds": seconds})
 
 
 class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
@@ -241,7 +237,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             with self.subTest(command_probe=command_probe):
                 async with sleep_fixture(command_probe=command_probe) as fixture:
                     if command_probe:
-                        pid = await fixture.wait_for_pid("probe-pid")
+                        pid = await fixture.wait_for_pid("A-probe-pid")
                     else:
                         (await fixture.next_poll()).set_result(idle(1800))
                         pid = await fixture.wait_for_pid("A-stop-1-pid")
@@ -250,8 +246,15 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         await asyncio.wait_for(fixture.process.wait(), WATCHDOG), 0
                     )
-                    with self.assertRaises(ProcessLookupError):
+                    try:
                         os.kill(pid, 0)
+                    except ProcessLookupError:
+                        pass
+                    else:
+                        os.kill(pid, signal.SIGKILL)
+                        self.fail(
+                            f"Owned command {pid} was still alive after daemon exit"
+                        )
                     self.assertEqual(fixture.counts(), (0, int(not command_probe)))
                     self.assertEqual(len(fixture.decisions()), int(not command_probe))
                     self.assertNotIn("Stop command succeeded", fixture.logs())

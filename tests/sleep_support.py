@@ -24,6 +24,11 @@ SECOND = 1_000_000_000
 APP = "A application"
 WATCHDOG = 3
 
+
+def idle(seconds):
+    return web.json_response({"idle_seconds": seconds})
+
+
 CONTROLLED_CLOCK = """\
 import sys
 from functools import partial
@@ -60,18 +65,24 @@ raise SystemExit(0 if result == 'success' else 7)
 
 HELD_PROBE = """\
 import os
+import sys
 import time
 from pathlib import Path
 
-Path('probe-pid').write_text(str(os.getpid()))
-while True:
+service = sys.argv[1]
+Path(f'{service}-probe-pid').write_text(str(os.getpid()))
+release = Path(f'{service}-probe-release')
+while not release.exists():
     time.sleep(0.01)
+print(release.read_text())
 """
 
 
 class SleepFixture:
-    def __init__(self, root):
+    def __init__(self, root, service_id):
         self.root = root
+        self.service_id = service_id
+        self.app_body = f"{service_id} application"
         self.app_address = listen_address()
         self.app_stack = AsyncExitStack()
         self.polls = asyncio.Queue()
@@ -84,11 +95,13 @@ class SleepFixture:
         if request.path == "/health":
             self.health_calls += 1
             await self.allow_readiness.wait()
-            online = (self.root / "A-online").exists()
+            online = (self.root / f"{self.service_id}-online").exists()
             return web.Response(status=204 if online else 503)
         if request.path == "/app-error":
-            return web.Response(status=503, text="A application error")
-        return web.Response(text=APP)
+            return web.Response(status=503, text=f"{self.app_body} error")
+        return web.Response(
+            status=201 if self.service_id == "B" else 200, text=self.app_body
+        )
 
     async def idle(self, request):
         self.poll_calls += 1
@@ -135,19 +148,20 @@ class SleepFixture:
         return (self.root / "daemon.log").read_text()
 
     def decisions(self):
-        return [
+        reports = (
             json.loads(line.removeprefix("sleepi idle "))
             for line in self.logs().splitlines()
             if line.startswith("sleepi idle ")
-        ]
+        )
+        return [report for report in reports if report["service"] == self.service_id]
 
-    async def decision(self, number):
+    async def decision(self, number, *, timeout=WATCHDOG):
         async def observed():
             return next(
                 (item for item in self.decisions() if item["poll"] == number), None
             )
 
-        return await eventually(observed, WATCHDOG)
+        return await eventually(observed, timeout)
 
     async def wait_for_pid(self, name):
         async def observed():
@@ -159,53 +173,96 @@ class SleepFixture:
     def release_stop(self, number, result):
         temporary = self.root / "next-stop-result"
         temporary.write_text(result)
-        temporary.replace(self.root / f"A-stop-{number}-release")
+        temporary.replace(self.root / f"{self.service_id}-stop-{number}-release")
 
     def counts(self):
         return tuple(
-            action_count(self.root, "A", action) for action in ("start", "stop")
+            action_count(self.root, self.service_id, action)
+            for action in ("start", "stop")
         )
+
+
+async def configure_sleep_service(
+    stack,
+    session,
+    root,
+    service_id,
+    *,
+    initially_ready=True,
+    threshold=1800,
+    timeout=8,
+    command_probe=False,
+    stop=None,
+):
+    fixture = SleepFixture(root, service_id)
+    await stack.enter_async_context(fixture.app_stack)
+    stack.callback(fixture.allow_readiness.set)
+    if initially_ready:
+        (root / f"{service_id}-online").touch()
+    await fixture.start_upstream()
+    service = configured_service(root, service_id, f"http://{fixture.app_address}")
+    service["start"]["argv"][2] += f"Path({f'{service_id}-online'!r}).touch()\n"
+    service["stop"]["argv"] = stop or [sys.executable, "-c", STOP, service_id]
+    if command_probe:
+        probe = {
+            "type": "command",
+            "argv": [sys.executable, "-c", HELD_PROBE, service_id],
+        }
+    else:
+        idle_url = await stack.enter_async_context(serve(fixture.idle))
+        probe = {"type": "http", "url": idle_url + "/idle"}
+    service["idle"].update(
+        probe=probe, after_seconds=threshold, poll_seconds=1, timeout_seconds=timeout
+    )
+    service["wake"] = {"min_awake_seconds": 41}
+    fixture.session = session
+    fixture.origin = "http://" + service["listen"]
+    return fixture, service
 
 
 @asynccontextmanager
 async def sleep_fixture(
-    *, initially_ready=True, threshold=1800, timeout=8, command_probe=False, stop=None
+    *,
+    initially_ready=True,
+    threshold=1800,
+    timeout=8,
+    command_probe=False,
+    stop=None,
+    peer=False,
+    peer_first=False,
 ):
     with TemporaryDirectory() as folder:
         root = Path(folder)
-        fixture = SleepFixture(root)
-        fixture.advance(0)
         (root / "sitecustomize.py").write_text(CONTROLLED_CLOCK)
-        if initially_ready:
-            (root / "A-online").touch()
-        async with (
-            fixture.app_stack,
-            serve(fixture.idle) as idle_url,
-            client() as session,
-        ):
-            await fixture.start_upstream()
-            service = configured_service(root, "A", f"http://{fixture.app_address}")
-            service["start"]["argv"][2] += "Path('A-online').touch()\n"
-            service["stop"]["argv"] = stop or [sys.executable, "-c", STOP, "A"]
-            probe = (
-                {"type": "command", "argv": [sys.executable, "-c", HELD_PROBE]}
-                if command_probe
-                else {"type": "http", "url": idle_url + "/idle"}
+        async with AsyncExitStack() as stack:
+            session = await stack.enter_async_context(client())
+            fixture, service = await configure_sleep_service(
+                stack,
+                session,
+                root,
+                "A",
+                initially_ready=initially_ready,
+                threshold=threshold,
+                timeout=timeout,
+                command_probe=command_probe,
+                stop=stop,
             )
-            service["idle"].update(
-                probe=probe,
-                after_seconds=threshold,
-                poll_seconds=1,
-                timeout_seconds=timeout,
-            )
-            service["wake"] = {"min_awake_seconds": 41}
-            write_config(root, [service])
-            fixture.session = session
-            fixture.origin = "http://" + service["listen"]
+            fixture.advance(0)
+            services = [service]
+            if peer:
+                fixture.peer, peer_service = await configure_sleep_service(
+                    stack, session, root, "B"
+                )
+                services.append(peer_service)
+                if peer_first:
+                    services.reverse()
+            write_config(root, services)
             env = {**os.environ, "PYTHONPATH": str(root)}
             async with daemon(root, env=env) as process:
                 fixture.process = process
                 await fixture.wait_view(
                     APP if initially_ready else 'data-state="asleep"'
                 )
+                if peer:
+                    await fixture.peer.wait_view(fixture.peer.app_body)
                 yield fixture
