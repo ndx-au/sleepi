@@ -10,6 +10,7 @@ from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
 
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
+from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable
 from .wake_page import WAKE_PATH, return_path, wake_page
 
@@ -39,9 +40,32 @@ class FrontDoor:
             return web.Response(status=415, text="Submit the Sleepi wake form.\n")
         form = await request.post()
         target = return_path(form.get("return_to"))
-        self.lifecycle.begin_wake()
+        if self.lifecycle.state in ("asleep", "failed"):
+            values = form.getall("seconds", [])
+            try:
+                if (
+                    len(values) != 1
+                    or not values[0].isascii()
+                    or not values[0].isdecimal()
+                ):
+                    raise ValueError
+                seconds = int(values[0])
+            except ValueError:
+                return wake_page(
+                    self.lifecycle,
+                    target,
+                    validation_error="Enter a nonnegative whole number of seconds.",
+                )
+            self.lifecycle.begin_wake(seconds)
         return web.Response(
             status=303, headers={"Location": target, "Cache-Control": "no-store"}
+        )
+
+    def shutdown_observations(self, idle_seconds: int | None) -> ShutdownObservations:
+        return ShutdownObservations(
+            idle_seconds,
+            remaining_min_awake_seconds=self.lifecycle.remaining_min_awake_seconds(),
+            request_veto_active=self.proxy.inflight_requests > 0,
         )
 
 
@@ -65,6 +89,7 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
                 auto_decompress=False,
                 handler_cancellation=True,
                 shutdown_timeout=2,
+                access_log=None,
             )
             await runner.setup()
             stack.push_async_callback(runner.cleanup)

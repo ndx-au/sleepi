@@ -21,7 +21,9 @@ def return_path(value: object) -> str:
     return "/"
 
 
-def wake_page(lifecycle: ServiceLifecycle, target: str) -> web.Response:
+def wake_page(
+    lifecycle: ServiceLifecycle, target: str, *, validation_error: str | None = None
+) -> web.Response:
     state = lifecycle.state
     title = {
         "checking": "Checking service readiness",
@@ -39,17 +41,19 @@ def wake_page(lifecycle: ServiceLifecycle, target: str) -> web.Response:
     elif state in ("asleep", "failed"):
         if lifecycle.startup_error:
             content = f"<p>{escape(lifecycle.startup_error)}</p>"
+        if validation_error:
+            content += f'<p role="alert">{escape(validation_error)}</p>'
         label = "Retry wake" if state == "failed" else "Wake service"
         content += f"""<form method="post" action="{WAKE_PATH}">
 <input type="hidden" name="return_to" value="{escape(target)}">
 <label>Keep awake for at least
-<input type="number" name="seconds" value="{lifecycle.config.min_awake_seconds}" min="0" step="1" readonly>
+<input type="text" name="seconds" value="{lifecycle.config.min_awake_seconds}" inputmode="numeric" pattern="[0-9]+" required>
 seconds</label>
 <button type="submit">{label}</button>
 </form>"""
 
     return web.Response(
-        status=503,
+        status=400 if validation_error else 503,
         headers=headers,
         content_type="text/html",
         text=f"""<!doctype html>

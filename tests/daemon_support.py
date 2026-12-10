@@ -23,6 +23,7 @@ async def serve(handler, *, address=None):
     sock = socket.socket()
     with sock:
         host, port = address.split(":") if address else ("127.0.0.1", "0")
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((host, int(port)))
         app = web.Application()
 

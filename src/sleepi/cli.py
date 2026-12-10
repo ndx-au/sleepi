@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -28,6 +29,7 @@ def main() -> int:
     if args.check:
         return asyncio.run(_check(services))
 
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         asyncio.run(run_daemon(services))
     except OSError as exc:

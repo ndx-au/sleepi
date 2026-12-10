@@ -68,6 +68,15 @@ The visitor returns to the original URL, which refreshes while startup is
 pending. The first submission starts one action for that service. Other
 submissions and passive requests leave the pending action in place.
 
+The form offers the configured minimum and accepts a nonnegative whole
+number of seconds. The chosen duration applies to that wake and starts
+when readiness succeeds. The next wake offers the configured minimum again.
+The daemon writes `sleepi wake ` followed by a JSON object to standard error
+for admission and readiness. Both events include `service`, `attempt` and
+`seconds`. The admission event includes `admitted_ns`. The ready event
+includes `ready_ns` and `deadline_ns` (a decimal string). These timestamps
+are monotonic nanoseconds, so their differences give elapsed durations.
+
 The configured readiness deadline covers both the start command and the
 readiness probes. A failed start or expired deadline leaves a failure page
 at the original URL. The visitor can explicitly retry after the action

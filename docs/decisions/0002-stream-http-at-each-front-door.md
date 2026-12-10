@@ -25,3 +25,10 @@ making failure available for retry. On POSIX it signals the command's
 process group. A failed connection can end the current ready session.
 The generation check keeps a stale connection failure from affecting
 a later successful wake.
+
+The admitted wake owns its duration. Readiness records the monotonic
+origin of the interval using an injectable clock. The front door can
+supply a `ShutdownObservations` snapshot from the lifecycle interval and
+the proxy's active HTTP count. The remaining interval is rounded up
+to whole seconds so a positive fraction still defers shutdown. The
+offline CLI continues to supply unknown runtime values.
