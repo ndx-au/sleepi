@@ -13,6 +13,7 @@ from aiohttp.web_urldispatcher import _default_expect_handler
 
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
+from .operator import serve_operator
 from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
 from .state import StateStore, read_boot_id
@@ -146,6 +147,10 @@ async def run_daemon(services: tuple[ServiceConfig, ...], state_dir: Path) -> No
         for front_door in front_doors:
             await stack.enter_async_context(
                 serve_status(front_door.lifecycle.config, front_door.current_poll)
+            )
+
+            await stack.enter_async_context(
+                serve_operator(front_door.lifecycle, front_door.current_poll)
             )
 
         async def close_lifecycles() -> None:

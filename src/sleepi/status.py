@@ -103,6 +103,12 @@ async def serve_status(
         finally:
             writer.close()
 
+    async with private_listener(path, publish, service.id):
+        yield
+
+
+@asynccontextmanager
+async def private_listener(path: Path, publish, service_id: str):
     server = None
     identity = None
     try:
@@ -121,7 +127,7 @@ async def serve_status(
                     listener.close()
                     raise
         except (OSError, TimeoutError) as exc:
-            LOGGER.warning("Service %r: Live check unavailable (%s).", service.id, exc)
+            LOGGER.warning("Service %r: Local socket unavailable (%s).", service_id, exc)
         yield
     finally:
         if server is not None:
