@@ -11,7 +11,7 @@ from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
 from .policy import ShutdownObservations
-from .proxy import HttpProxy, UpstreamUnreachable
+from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
 from .wake_page import WAKE_PATH, return_path, wake_page
 
 
@@ -81,6 +81,7 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
                     auto_decompress=False,
                     cookie_jar=DummyCookieJar(),
                     timeout=ClientTimeout(total=None, connect=5, sock_read=30),
+                    middlewares=(websocket_handshake,),
                 )
             )
             front_door = FrontDoor(service, client)

@@ -79,10 +79,11 @@ print(release.read_text())
 
 
 class SleepFixture:
-    def __init__(self, root, service_id):
+    def __init__(self, root, service_id, extra_handler=None):
         self.root = root
         self.service_id = service_id
         self.app_body = f"{service_id} application"
+        self.extra_handler = extra_handler
         self.app_address = listen_address()
         self.app_stack = AsyncExitStack()
         self.polls = asyncio.Queue()
@@ -99,6 +100,8 @@ class SleepFixture:
             return web.Response(status=204 if online else 503)
         if request.path == "/app-error":
             return web.Response(status=503, text=f"{self.app_body} error")
+        if self.extra_handler is not None and request.path.startswith("/fixture/"):
+            return await self.extra_handler(request)
         return web.Response(
             status=201 if self.service_id == "B" else 200, text=self.app_body
         )
@@ -193,8 +196,11 @@ async def configure_sleep_service(
     timeout=8,
     command_probe=False,
     stop=None,
+    handler=None,
+    veto=None,
+    poll_seconds=1,
 ):
-    fixture = SleepFixture(root, service_id)
+    fixture = SleepFixture(root, service_id, handler)
     await stack.enter_async_context(fixture.app_stack)
     stack.callback(fixture.allow_readiness.set)
     if initially_ready:
@@ -212,8 +218,13 @@ async def configure_sleep_service(
         idle_url = await stack.enter_async_context(serve(fixture.idle))
         probe = {"type": "http", "url": idle_url + "/idle"}
     service["idle"].update(
-        probe=probe, after_seconds=threshold, poll_seconds=1, timeout_seconds=timeout
+        probe=probe,
+        after_seconds=threshold,
+        poll_seconds=poll_seconds,
+        timeout_seconds=timeout,
     )
+    if veto is not None:
+        service["idle"]["veto_inflight_requests"] = veto
     service["wake"] = {"min_awake_seconds": 41}
     fixture.session = session
     fixture.origin = "http://" + service["listen"]
@@ -230,6 +241,11 @@ async def sleep_fixture(
     stop=None,
     peer=False,
     peer_first=False,
+    handler=None,
+    peer_handler=None,
+    veto=None,
+    poll_seconds=1,
+    peer_poll_seconds=1,
 ):
     with TemporaryDirectory() as folder:
         root = Path(folder)
@@ -246,12 +262,20 @@ async def sleep_fixture(
                 timeout=timeout,
                 command_probe=command_probe,
                 stop=stop,
+                handler=handler,
+                veto=veto,
+                poll_seconds=poll_seconds,
             )
             fixture.advance(0)
             services = [service]
             if peer:
                 fixture.peer, peer_service = await configure_sleep_service(
-                    stack, session, root, "B"
+                    stack,
+                    session,
+                    root,
+                    "B",
+                    handler=peer_handler,
+                    poll_seconds=peer_poll_seconds,
                 )
                 services.append(peer_service)
                 if peer_first:

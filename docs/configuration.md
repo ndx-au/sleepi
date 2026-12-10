@@ -103,6 +103,14 @@ The original URL shows a refreshing 503 status page while the stop command
 runs. After a successful stop, the sleeping page offers the configured wake
 duration. A wake submission during teardown leaves the transition in place.
 
+With the default request veto, an admitted upload, HTTP response or pending
+WebSocket handshake defers stop while it is outstanding. A later poll can
+stop once the transfer ends. Established WebSockets carry text, binary and
+control messages in both directions and leave the HTTP veto clear. Use an
+idle probe that measures meaningful socket activity when it should keep the
+service awake. Setting `idle.veto_inflight_requests` to `false` allows stop
+while HTTP transfers are in progress.
+
 When a stop fails, Sleepi logs the reason and checks upstream readiness. A
 ready upstream resumes serving at its original URL and can stop on a later
 eligible poll. If the upstream is unavailable, the original URL shows the

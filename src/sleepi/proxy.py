@@ -1,5 +1,6 @@
-"""Stream ordinary HTTP between one front door and its upstream."""
+"""Relay HTTP and WebSockets between one front door and its upstream."""
 
+import asyncio
 import logging
 from string import printable
 from urllib.parse import quote, urlsplit
@@ -8,8 +9,13 @@ from aiohttp import (
     ClientConnectorError,
     ClientError,
     ClientOSError,
+    ClientResponse,
     ClientSession,
+    ClientWSTimeout,
     ServerDisconnectedError,
+    WSCloseCode,
+    WSMsgType,
+    WSServerHandshakeError,
     hdrs,
     web,
 )
@@ -33,6 +39,11 @@ HOP_HEADERS = {
 
 class UpstreamUnreachable(Exception):
     """The configured upstream could not be reached to start a transfer."""
+
+
+class UpgradeRejected(Exception):
+    def __init__(self, response: ClientResponse):
+        self.response = response
 
 
 def end_to_end_headers(headers, *, exclude=()):
@@ -72,6 +83,60 @@ def _configured_upstream(upstream: str) -> URL:
     )
 
 
+async def websocket_handshake(request, send):
+    if request.headers.get(hdrs.UPGRADE) != "websocket":
+        return await send(request)
+    response = await send_once(request, send)
+    if response.status != 101:
+        # Take ownership of this response before ws_connect can follow a
+        # redirect or discard the HTTP response from a rejected upgrade.
+        raise UpgradeRejected(response)
+    return response
+
+
+async def relay_messages(source, destination) -> tuple[int, bytes]:
+    while True:
+        message = await source.receive()
+        match message.type:
+            case WSMsgType.TEXT:
+                await destination.send_str(message.data)
+            case WSMsgType.BINARY:
+                await destination.send_bytes(message.data)
+            case WSMsgType.PING:
+                await destination.ping(message.data)
+            case WSMsgType.PONG:
+                await destination.pong(message.data)
+            case WSMsgType.CLOSE:
+                return message.data or WSCloseCode.OK, message.extra.encode("utf-8")
+            case WSMsgType.ERROR:
+                return WSCloseCode.INTERNAL_ERROR, b""
+            case _:
+                return WSCloseCode.GOING_AWAY, b""
+
+
+async def relay_websocket(downstream, upstream) -> None:
+    pumps = (
+        asyncio.create_task(relay_messages(downstream, upstream)),
+        asyncio.create_task(relay_messages(upstream, downstream)),
+    )
+    code, reason = WSCloseCode.GOING_AWAY, b""
+    try:
+        done, _ = await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+        code, reason = next(iter(done)).result()
+    except (ClientError, OSError, TimeoutError) as exc:
+        LOGGER.info("Upstream WebSocket transfer failed (%s)", type(exc).__name__)
+        code = WSCloseCode.INTERNAL_ERROR
+    finally:
+        for pump in pumps:
+            pump.cancel()
+        await asyncio.gather(*pumps, return_exceptions=True)
+        await asyncio.gather(
+            downstream.close(code=code, message=reason),
+            upstream.close(code=code, message=reason),
+            return_exceptions=True,
+        )
+
+
 class HttpProxy:
     def __init__(self, upstream: str, client: ClientSession):
         self.upstream = _configured_upstream(upstream)
@@ -103,7 +168,8 @@ class HttpProxy:
         )
 
     async def forward(self, request: web.Request) -> web.StreamResponse:
-        if request.method == hdrs.METH_CONNECT or hdrs.UPGRADE in request.headers:
+        upgrade = request.headers.get(hdrs.UPGRADE, "").lower().strip()
+        if request.method == hdrs.METH_CONNECT or (upgrade and upgrade != "websocket"):
             return web.Response(
                 status=501, text="HTTP protocol upgrades are unavailable.\n"
             )
@@ -111,45 +177,112 @@ class HttpProxy:
             return web.Response(status=400, text="An HTTP path is required.\n")
 
         self.inflight_requests += 1
-        try:
-            return await self._forward_http(request)
-        finally:
-            self.inflight_requests -= 1
+        counted = True
 
-    async def _forward_http(self, request: web.Request) -> web.StreamResponse:
-        headers = end_to_end_headers(request.headers, exclude={"expect", "host"})
-        body = request.content.iter_chunked(CHUNK_SIZE) if request.body_exists else None
-        response = None
+        def release_http():
+            nonlocal counted
+            if counted:
+                self.inflight_requests -= 1
+                counted = False
+
         try:
-            async with self.client.request(
-                request.method,
-                self._target(request, headers),
-                headers=headers,
-                data=body,
-                allow_redirects=False,
-                middlewares=(send_once,),
-                skip_auto_headers={
-                    hdrs.ACCEPT,
-                    hdrs.ACCEPT_ENCODING,
-                    hdrs.CONTENT_TYPE,
-                    hdrs.USER_AGENT,
-                },
-            ) as upstream:
-                response = web.StreamResponse(
-                    status=upstream.status,
-                    reason=upstream.reason,
-                    headers=end_to_end_headers(upstream.headers),
-                )
-                await response.prepare(request)
-                async for chunk in upstream.content.iter_chunked(CHUNK_SIZE):
-                    await response.write(chunk)
-                await response.write_eof()
+            if upgrade == "websocket":
+                return await self._forward_websocket(request, release_http)
+            return await self._forward_http(request)
         except ClientConnectorError as exc:
             raise UpstreamUnreachable from exc
         except (ClientError, OSError, TimeoutError, ValueError, UnicodeError) as exc:
             LOGGER.info("Upstream HTTP transfer failed (%s)", type(exc).__name__)
-            if response is None or not response.prepared:
-                return web.Response(status=503, text="Upstream unavailable.\n")
+            return web.Response(status=503, text="Upstream unavailable.\n")
+        finally:
+            release_http()
+
+    async def _forward_http(self, request: web.Request) -> web.StreamResponse:
+        headers = end_to_end_headers(request.headers, exclude={"expect", "host"})
+        body = request.content.iter_chunked(CHUNK_SIZE) if request.body_exists else None
+        async with self.client.request(
+            request.method,
+            self._target(request, headers),
+            headers=headers,
+            data=body,
+            allow_redirects=False,
+            middlewares=(send_once,),
+            skip_auto_headers={
+                hdrs.ACCEPT,
+                hdrs.ACCEPT_ENCODING,
+                hdrs.CONTENT_TYPE,
+                hdrs.USER_AGENT,
+            },
+        ) as upstream:
+            return await self._write_http(request, upstream)
+
+    async def _forward_websocket(self, request: web.Request, release_http):
+        protocols = tuple(
+            token.strip()
+            for value in request.headers.getall(hdrs.SEC_WEBSOCKET_PROTOCOL, ())
+            for token in value.split(",")
+            if token.strip()
+        )
+        if request.method != hdrs.METH_GET or not web.WebSocketResponse(
+            protocols=protocols
+        ).can_prepare(request):
+            return web.Response(status=400, text="Invalid WebSocket upgrade.\n")
+        headers = end_to_end_headers(
+            request.headers,
+            exclude={
+                "expect",
+                "host",
+                "content-length",
+                "sec-websocket-accept",
+                "sec-websocket-key",
+                "sec-websocket-version",
+                "sec-websocket-protocol",
+                "sec-websocket-extensions",
+            },
+        )
+        try:
+            async with self.client.ws_connect(
+                self._target(request, headers),
+                headers=headers,
+                protocols=protocols,
+                autoping=False,
+                autoclose=False,
+                timeout=ClientWSTimeout(ws_close=2),
+            ) as upstream:
+                downstream = web.WebSocketResponse(
+                    protocols=(upstream.protocol,) if upstream.protocol else (),
+                    autoping=False,
+                    autoclose=False,
+                    compress=False,
+                    timeout=2,
+                )
+                await downstream.prepare(request)
+                release_http()
+                await relay_websocket(downstream, upstream)
+                return downstream
+        except UpgradeRejected as exc:
+            async with exc.response as response:
+                return await self._write_http(request, response)
+        except WSServerHandshakeError:
+            return web.Response(
+                status=502, text="Invalid upstream WebSocket upgrade.\n"
+            )
+
+    async def _write_http(self, request, upstream):
+        response = web.StreamResponse(
+            status=upstream.status,
+            reason=upstream.reason,
+            headers=end_to_end_headers(upstream.headers),
+        )
+        try:
+            await response.prepare(request)
+            async for chunk in upstream.content.iter_chunked(CHUNK_SIZE):
+                await response.write(chunk)
+            await response.write_eof()
+        except (ClientError, OSError, TimeoutError, ValueError, UnicodeError) as exc:
+            if not response.prepared:
+                raise
+            LOGGER.info("Upstream HTTP transfer failed (%s)", type(exc).__name__)
             # An incomplete upstream body must not look like a successful EOF.
             if request.transport is not None:
                 request.transport.abort()
