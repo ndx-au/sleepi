@@ -85,6 +85,7 @@ class ServiceLifecycle:
             "stopping",
             "unavailable",
         ] = "checking"
+        self.lifecycle_reason = "Checking upstream readiness and saved state."
         self.startup_error: str | None = None
         self.stop_error: str | None = None
         self.ready_generation = 0
@@ -99,6 +100,7 @@ class ServiceLifecycle:
 
     def begin_recovery(self) -> None:
         self.state = "checking"
+        self.lifecycle_reason = "Checking upstream readiness and saved state."
         self.startup_error = None
         self.stop_error = None
         self.last_idle_poll = None
@@ -109,6 +111,7 @@ class ServiceLifecycle:
         if isinstance(saved, SavedState):
             self._saved = saved
             if saved.boot_id == self.boot_id and saved.transition == "starting":
+                self.lifecycle_reason = "Reconciling an interrupted start."
                 self.state = "starting"
         elif saved.kind != "missing":
             self._block_lifecycle(f"Saved state is {saved.kind}: {saved.detail}")
@@ -148,13 +151,17 @@ class ServiceLifecycle:
             self.state = "unavailable"
             self._confirmed_absent = False
         elif decision.action == "adopt_ready":
+            self.lifecycle_reason = "Recovery confirmed upstream readiness."
             await self._confirm_ready(decision.wake_hold)
         elif decision.action == "adopt_asleep":
+            self.lifecycle_reason = "Recovery confirmed the upstream is absent."
             await self._confirm_asleep()
         elif decision.action == "start":
+            self.lifecycle_reason = "Boot policy requested an awake service."
             self.state = "starting"
             await self._start()
         elif decision.action == "stop":
+            self.lifecycle_reason = "Boot policy requested a sleeping service."
             self.state = "stopping"
             self.wake_hold = None
             await self._stop()
@@ -249,6 +256,9 @@ class ServiceLifecycle:
         """Admit one explicit wake while on the front door's event loop."""
         if not self.can_wake:
             return False
+        self.lifecycle_reason = (
+            "Explicit wake admitted. Waiting for startup and readiness."
+        )
         self._attempt_number += 1
         attempt = WakeAttempt(self._attempt_number, seconds, self.clock_ns())
         self.state = "starting"
@@ -275,6 +285,11 @@ class ServiceLifecycle:
         else:
             hold = WakeHold(attempt.seconds, self.clock_ns()) if attempt else None
             await self._confirm_ready(hold)
+            self.lifecycle_reason = (
+                "Explicit wake reached readiness."
+                if attempt
+                else "Boot policy start reached readiness."
+            )
             if attempt is not None and hold is not None:
                 self._log_wake(
                     "ready",
@@ -335,6 +350,10 @@ class ServiceLifecycle:
             json.dumps(self._poll_report(poll)),
         )
         if decision.outcome == "eligible":
+            self.lifecycle_reason = (
+                f"Idle for {idle_seconds} seconds (threshold {self.config.idle.after_seconds}); "
+                "all shutdown conditions were met."
+            )
             self.state = "stopping"
             self.last_idle_poll = None
             await self._stop()
