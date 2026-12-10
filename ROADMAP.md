@@ -33,6 +33,15 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 - Submit two simultaneous wake requests and observe one start. Show startup status until readiness, then serve the original application. A startup timeout or failed command leaves the front door responsive and reports the failure.
 - Exercise both the default and an edited wake duration. Start the interval at readiness and show that the next wake again offers the configured default. Keep the second upstream available throughout.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P01-S01](https://github.com/ndx-au/sleepi/issues/6) | Ready browser access, per-service proxy routing, streaming upload and response fidelity, upstream status, and offline CLI regression | [P00-S04](https://github.com/ndx-au/sleepi/issues/5) (P00 exit review must pass) |
+| [P01-S02](https://github.com/ndx-au/sleepi/issues/7) | Passive visits, one manual start, startup status, readiness and failure recovery, and second-service isolation | P01-S01 |
+| [P01-S03](https://github.com/ndx-au/sleepi/issues/8) | Default and edited per-wake durations measured from readiness and default restored on the next wake | P01-S02 |
+| [P01-S04](https://github.com/ndx-au/sleepi/issues/9) | Independent phase-exit verification of all integrated gates and known-bad controls | P01-S01, P01-S02, P01-S03 |
+
 ## P02 · Sleep automatically and explain the live decision
 
 **Entry:** P01 passes. Use a controllable clock, an upstream that streams data and an operator probe that can model a background job.
