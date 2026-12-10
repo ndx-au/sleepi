@@ -60,6 +60,21 @@ response status and Location through. If the upstream transfer fails
 before sending headers, Sleepi returns a local 503. A transfer that fails
 after headers were sent ends with a disconnected response.
 
+## Manual wake
+
+When an upstream is asleep, its URL serves a 503 page with an explicit
+wake button. The page submits to the reserved `POST /.sleepi/wake` route.
+The visitor returns to the original URL, which refreshes while startup is
+pending. The first submission starts one action for that service. Other
+submissions and passive requests leave the pending action in place.
+
+The configured readiness deadline covers both the start command and the
+readiness probes. A failed start or expired deadline leaves a failure page
+at the original URL. The visitor can explicitly retry after the action
+has ended. If Sleepi loses the ability to connect to a previously ready
+upstream, it returns to the wake page. An HTTP error sent by the upstream
+continues through the proxy as an application response.
+
 An idle command runs its argument array directly in the working directory. An
 HTTP idle probe sends one GET to the configured URL and requires a 2xx
 response. Both have the configured deadline and expect a JSON object with a

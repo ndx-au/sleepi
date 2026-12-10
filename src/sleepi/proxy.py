@@ -29,6 +29,10 @@ HOP_HEADERS = {
 }
 
 
+class UpstreamUnreachable(Exception):
+    """The configured upstream could not be reached to start a transfer."""
+
+
 def end_to_end_headers(headers, *, exclude=()):
     excluded = HOP_HEADERS.union(exclude)
     for value in headers.getall(hdrs.CONNECTION, ()):
@@ -120,6 +124,8 @@ class HttpProxy:
                 async for chunk in upstream.content.iter_chunked(CHUNK_SIZE):
                     await response.write(chunk)
                 await response.write_eof()
+        except ClientConnectorError as exc:
+            raise UpstreamUnreachable from exc
         except (ClientError, OSError, TimeoutError, ValueError, UnicodeError) as exc:
             LOGGER.info("Upstream HTTP transfer failed (%s)", type(exc).__name__)
             if response is None or not response.prepared:

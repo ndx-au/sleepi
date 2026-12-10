@@ -16,3 +16,12 @@ front doors before starting the attempts, so a slow readiness probe does
 not delay an already-ready peer. Keep the CLI check on its existing path and
 keep idle-policy decisions in the shared P00 policy function. P03 owns
 the interpretation of the saved state and boot policy.
+
+Keep manual startup transitions in the per-service lifecycle. Admission
+checks and changes state synchronously on the daemon's event loop. An
+admitted task owns the start command and readiness polling within one
+deadline. On cancellation the daemon kills and reaps the command before
+making failure available for retry. On POSIX it signals the command's
+process group. A failed connection can end the current ready session.
+The generation check keeps a stale connection failure from affecting
+a later successful wake.
