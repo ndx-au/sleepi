@@ -100,3 +100,31 @@ configured first-initialization policy at the next launch.
    prearranged app-unit enablement and readiness ordering, then verify the
    fixture's desired saved states. Enable and start Sleepi and switch the
    client route only after verifying both front doors.
+
+## Open the operator overview
+
+Run the client on the daemon host. Use the daemon's configuration, Unix user and runtime directory. For the reference unit, connect over SSH and run:
+
+```sh
+sudo -u sleepi env XDG_RUNTIME_DIR=/run/sleepi \
+  /opt/sleepi/bin/sleepi tui --config /etc/sleepi/sleepi.json
+```
+
+The optional dashboard runs as a separate process. Start it on the daemon host:
+
+```sh
+sudo -u sleepi env XDG_RUNTIME_DIR=/run/sleepi \
+  /opt/sleepi/bin/sleepi dashboard --config /etc/sleepi/sleepi.json
+```
+
+Its default address is `127.0.0.1:8765`. To use a desktop browser, forward that port through an authenticated SSH session:
+
+```sh
+ssh -N -L 8765:127.0.0.1:8765 operator@daemon-host
+```
+
+Open `http://127.0.0.1:8765/` on the desktop. If you select an explicit private listener with `--listen`, restrict network access to operators who can wake the configured services. Starting the daemon alone opens only the configured visitor front doors.
+
+Both overviews list the services in the selected configuration. They read the current lifecycle, reason, and remaining hold without contacting the applications or running idle probes. Select a sleeping service to request a wake. An accepted wake starts the configured hold when the service is ready. Concurrent wake requests share the first accepted start and duration.
+
+If a row says **daemon unreachable**, check the daemon unit, Unix user, runtime directory and configuration. A client with an old configuration must reconnect with the daemon's effective configuration. A service that reports a startup failure has a reachable daemon; inspect the failure before retrying. If the dashboard process itself stops, restart the dashboard to restore the browser overview.

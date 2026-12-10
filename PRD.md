@@ -37,6 +37,12 @@ At each shutdown decision, Sleepi requires an expired minimum-awake interval and
 
 `sleepi --check` uses the same config discovery, validation and shutdown rules as the daemon. It evaluates each service once and reports its ID, probe result, threshold, remaining minimum-awake time, request veto and resulting decision. It can run before installation or alongside the daemon. Use live daemon observations when available. Identify unavailable observations as unknown and report a conditional decision. A missing observation must never be presented as zero. Check mode may run the configured read-only probes. It must never bind the front door, invoke lifecycle actions or update saved state. Invalid configuration or a failed required probe yields a diagnostic and a nonzero exit status. A healthy service being busy is a successful check.
 
+## Operator overviews
+
+The SSH terminal menu and optional central web dashboard use a shared live view of the configured services. Operators can see the lifecycle state, reason for the current decision and remaining minimum-awake time. Missing or expired observations are unknown. A disconnected client identifies the daemon as unreachable and disables wake until fresh contact returns.
+
+An overview must not contact the application, extend its awake period or start it while listing or refreshing services. An explicit wake acts on one selected service through the existing serialized lifecycle. Both clients offer the configured duration and accept a per-wake override. The default daemon configuration adds no operator TCP listener. Operator controls and visitor front doors have separate access paths.
+
 ## Frodo trial
 
 Before enabling teardown, run check mode during an upload and while idle. Verify that the explanation matches observed activity and that checking leaves service and saved state untouched.

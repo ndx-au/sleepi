@@ -1,4 +1,4 @@
-"""Installed entry point for the foreground daemon and read-only check."""
+"""Installed commands for the daemon and its clients."""
 
 import argparse
 import asyncio
@@ -16,6 +16,17 @@ from .status import read_status
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="sleepi")
+    parser.add_argument(
+        "view",
+        nargs="?",
+        choices=("tui", "dashboard"),
+        help="open the SSH terminal menu or optional web dashboard",
+    )
+    parser.add_argument(
+        "--listen",
+        metavar="HOST:PORT",
+        help="dashboard listening address (default: 127.0.0.1:8765)",
+    )
     parser.add_argument("--check", action="store_true", help="check each service once")
     parser.add_argument(
         "--config", type=Path, default=Path("sleepi.json"), help="configuration file"
@@ -26,6 +37,10 @@ def main() -> int:
         help="persistent daemon state directory (default: CONFIG.state)",
     )
     args = parser.parse_args()
+    if args.view and (args.check or args.state_dir):
+        parser.error("operator clients cannot use --check or --state-dir")
+    if args.listen is not None and args.view != "dashboard":
+        parser.error("--listen requires the dashboard command")
     try:
         services = load_config(args.config)
     except ConfigError as exc:
@@ -37,10 +52,20 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        if args.view == "tui":
+            from .tui import run_tui
+
+            return run_tui(services)
+        if args.view == "dashboard":
+            from .dashboard import run_dashboard
+
+            listen = args.listen if args.listen is not None else "127.0.0.1:8765"
+            asyncio.run(run_dashboard(services, listen))
+            return 0
         state_dir = args.state_dir or args.config.with_name(args.config.name + ".state")
         asyncio.run(run_daemon(services, state_dir))
-    except OSError as exc:
-        print(f"sleepi: daemon error: {exc}", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        print(f"sleepi: {args.view or 'daemon'} error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         pass
