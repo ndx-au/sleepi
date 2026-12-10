@@ -39,10 +39,13 @@ def wake_page(
     if state in ("checking", "starting", "stopping"):
         headers["Retry-After"] = "1"
         head = '<meta http-equiv="refresh" content="1">'
-    elif lifecycle.can_wake:
-        error = lifecycle.startup_error or lifecycle.stop_error
+    else:
+        error = (
+            lifecycle.lifecycle_error or lifecycle.startup_error or lifecycle.stop_error
+        )
         if error:
             content = f"<p>{escape(error)}</p>"
+    if lifecycle.can_wake:
         if validation_error:
             content += f'<p role="alert">{escape(validation_error)}</p>'
         label = "Retry wake" if state == "failed" else "Wake service"

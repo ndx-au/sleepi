@@ -35,6 +35,7 @@ class IdlePolicy:
 class Readiness:
     probe: Command | HttpProbe
     deadline_seconds: int
+    absent_probe: Command | None = None
 
 
 @dataclass(frozen=True)
@@ -196,7 +197,9 @@ def _service(value, label):
 
     wake = _object(service.get("wake", {}), f"{label}.wake", {"min_awake_seconds"})
     ready_label = f"{label}.ready"
-    ready = _object(service.get("ready"), ready_label, {"probe", "deadline_seconds"})
+    ready = _object(
+        service.get("ready"), ready_label, {"probe", "deadline_seconds", "absent_probe"}
+    )
     on_boot = service.get("on_boot")
     if on_boot not in ("awake", "restore", "asleep"):
         raise ConfigError(f"{label}.on_boot must be 'awake', 'restore' or 'asleep'")
@@ -229,6 +232,11 @@ def _service(value, label):
                 ready.get("deadline_seconds"),
                 f"{ready_label}.deadline_seconds",
                 minimum=1,
+            ),
+            absent_probe=(
+                _action(ready["absent_probe"], f"{ready_label}.absent_probe")
+                if "absent_probe" in ready
+                else None
             ),
         ),
         on_boot=on_boot,

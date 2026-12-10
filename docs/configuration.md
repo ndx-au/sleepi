@@ -24,6 +24,7 @@ command from that working directory.
       "stop": {"argv": ["./photos-down"]},
       "ready": {
         "probe": {"type": "http", "url": "http://127.0.0.1:2283/health"},
+        "absent_probe": {"argv": ["./photos-stopped"]},
         "deadline_seconds": 120
       },
       "on_boot": "restore"
@@ -44,13 +45,13 @@ command from that working directory.
 | `idle.veto_inflight_requests` | Boolean, defaults to true |
 | `wake.min_awake_seconds` | Nonnegative integer, defaults to the service's effective `idle.after_seconds`. The `wake` object is optional |
 | `start`, `stop` | Object with an `argv` array of strings, beginning with the executable |
+| `ready.absent_probe` | Optional read-only command with an `argv` array. Exit zero only for confirmed absence |
 | `ready.deadline_seconds` | Required positive integer |
 | `on_boot` | `awake`, `restore` or `asleep` |
 
 The CLI validates the entire file before starting listeners or checking any
-service. On daemon startup, each service gets one read-only readiness
-attempt within its configured deadline. A readiness command succeeds on
-exit zero. An HTTP readiness probe succeeds on a 2xx response.
+service. A readiness command succeeds on exit zero. An HTTP readiness
+probe succeeds on a 2xx response.
 
 The upstream URL's path is a prefix. For example,
 `http://localhost:8081/base/?fixed=1` and a front-door request of
@@ -80,9 +81,10 @@ are monotonic nanoseconds, so their differences give elapsed durations.
 The configured readiness deadline covers both the start command and the
 readiness probes. A failed start or expired deadline leaves a failure page
 at the original URL. The visitor can explicitly retry after the action
-has ended. If Sleepi loses the ability to connect to a previously ready
-upstream, it returns to the wake page. An HTTP error sent by the upstream
-continues through the proxy as an application response.
+has ended. Make start actions safe to retry explicitly after failure. If
+Sleepi loses the ability to connect to a previously ready upstream, it
+reconciles live observations before offering another wake. An HTTP error
+sent by the upstream continues through the proxy as an application response.
 
 ## Automatic sleep
 
@@ -100,10 +102,13 @@ failed idle probe keeps the service running. Each `sleepi idle ` log entry
 includes the service ID, poll number, observations and decision reasons.
 
 The original URL shows a refreshing 503 status page while the stop command
-runs. After a successful stop, the sleeping page offers the configured wake
-duration. A wake submission received during teardown leaves the transition
-in place even if its form body arrives after stop finishes. After teardown,
-send a new wake submission to start the service.
+runs. After a confirmed stop, the sleeping page offers the configured wake
+duration. When an absence probe is configured, Sleepi checks it before
+accepting a successful stop. Without one, a zero exit from the stop command
+certifies that teardown is complete. A wake submission received during
+teardown leaves the transition in place even if its form body arrives
+after stop finishes. After teardown, send a new wake submission to start
+the service.
 
 With the default request veto, an admitted upload, HTTP response or pending
 WebSocket handshake defers stop while it is outstanding. A later poll can
@@ -117,9 +122,58 @@ while HTTP transfers are in progress.
 
 When a stop fails, Sleepi logs the reason and checks upstream readiness. A
 ready upstream resumes serving at its original URL and can stop on a later
-eligible poll. If the upstream is unavailable, the original URL shows the
-stop error and offers a deliberate wake. The daemon waits a poll interval
+eligible poll. If the upstream is confirmed absent after a failed stop,
+the original URL shows the stop error and offers a deliberate wake. An
+unknown outcome keeps the intent and shows an unavailable page. The daemon waits a poll interval
 between evaluations, including after a slow probe or stop attempt.
+
+
+## Restart recovery
+
+Use `sleepi --config PATH --state-dir DIRECTORY` to choose persistent
+storage. By default Sleepi appends `.state` to the supplied config path, so
+`./sleepi.json` uses `./sleepi.json.state`. An explicit relative state path
+is relative to the working directory. The parent must already exist.
+Keep the same state directory and service IDs across runs and use a local
+Linux filesystem with one daemon writer. Each service owns a JSON record
+named by the SHA-256 of its UTF-8 ID. The record retains the last confirmed
+stable state separately from a pending command. Check mode ignores state
+storage.
+
+Sleepi binds its front doors and reconciles services independently. It
+tries read-only readiness and absence observations for up to
+`ready.deadline_seconds`. Use an absence command that can affirm that the
+application and any launcher or pending app start are down. An HTTP error,
+connection refusal, timeout or failing readiness command leaves absence
+unproven. Without a configured absence probe, startup can adopt a ready
+upstream. A down or still-starting upstream can leave recovery unavailable
+until an operator verifies the lifecycle state and restarts with a suitable
+probe. Keep both probes bounded and safe to repeat.
+
+| History | Startup behavior |
+| --- | --- |
+| Same Linux boot | Adopt observed readiness or absence and keep the original deadline of a recovered ready wake. An interrupted manual wake starts its pending hold when readiness is first confirmed. |
+| Changed Linux boot | Apply `on_boot` from confirmed observations. `awake` starts a confirmed-absent app. `asleep` stops a confirmed-ready app. `restore` targets the prior confirmed stable state, or adopts live state when there is no confirmed history. The prior boot's wake hold expires with that boot. |
+| Missing record | Log missing history. `restore` adopts the confirmed live state. Explicit `awake` and `asleep` can converge using the same observation rules as a changed boot. |
+| Invalid or unreadable record, or missing boot identity | Log the problem for that service. Retain the record and proxy a confirmed-ready upstream. Lifecycle commands stay disabled until the operator corrects the issue and restarts. |
+| Ambiguous observation after the recovery window | Show unavailable, retain the previous record and require operator diagnosis. |
+
+Keep app lifecycle work in a separately managed service, with actions that
+report successful completion only after their effects have settled. A
+successful stop must leave the app fully down. If an action can return or
+die while independently managed work continues, the probes must account
+for that work. A ready observation after interruption must mean the app can
+safely serve and accept later lifecycle actions. Use supervision that can
+stop the previous daemon's action processes before starting a replacement.
+The reference systemd unit uses systemd's default control-group cleanup.
+An abrupt kill of a foreground daemon can leave its separate action process
+group alive. Verify launcher and application state before restarting it.
+Independent app autostart needs supervisor
+ordering that makes the relevant ready boundary observable before Sleepi
+evaluates boot policy. The service journal reports each recovery outcome as
+`sleepi recovery` with the service, daemon invocation, boot identity and
+decision. See the reference systemd operations guide for installation,
+diagnosis and rollback.
 
 ## Check output
 

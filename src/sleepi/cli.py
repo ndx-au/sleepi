@@ -20,6 +20,11 @@ def main() -> int:
     parser.add_argument(
         "--config", type=Path, default=Path("sleepi.json"), help="configuration file"
     )
+    parser.add_argument(
+        "--state-dir",
+        type=Path,
+        help="persistent daemon state directory (default: CONFIG.state)",
+    )
     args = parser.parse_args()
     try:
         services = load_config(args.config)
@@ -32,7 +37,8 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        asyncio.run(run_daemon(services))
+        state_dir = args.state_dir or args.config.with_name(args.config.name + ".state")
+        asyncio.run(run_daemon(services, state_dir))
     except OSError as exc:
         print(f"sleepi: daemon error: {exc}", file=sys.stderr)
         return 1

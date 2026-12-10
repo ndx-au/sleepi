@@ -62,7 +62,7 @@ class PersistentState(unittest.TestCase):
             error = self.store.load("A")
         else:
             with patch.object(
-                Path, "read_bytes", side_effect=PermissionError("denied")
+                "sleepi.state.os.open", side_effect=PermissionError("denied")
             ):
                 error = self.store.load("A")
         self.assertEqual(error.kind, "unreadable")

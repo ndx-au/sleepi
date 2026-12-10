@@ -204,7 +204,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
     async def test_late_poll_cannot_stop_replacement_ready_session(self):
         async with sleep_fixture() as fixture:
             retired = await fixture.next_poll()
-            await fixture.app_stack.aclose()
+            await fixture.stop_upstream()
             await fixture.wait_view('data-state="asleep"')
             await fixture.start_upstream()
             await fixture.submit(seconds=0)

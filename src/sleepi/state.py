@@ -3,6 +3,8 @@
 import hashlib
 import json
 import os
+import stat
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -87,6 +89,33 @@ class StateStore:
     def __init__(self, directory: Path):
         self.directory = directory
 
+    @classmethod
+    @contextmanager
+    def open(cls, directory: Path):
+        """Create the state directory and hold exclusive ownership while serving."""
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise OSError(
+                "durable daemon state requires POSIX filesystem support"
+            ) from exc
+
+        directory.mkdir(mode=0o700, exist_ok=True)
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise OSError(f"state directory already in use: {directory}") from exc
+            parent = os.open(directory.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(parent)
+            finally:
+                os.close(parent)
+            yield cls(directory)
+        finally:
+            os.close(fd)
+
     def path_for(self, service_id: str) -> Path:
         digest = hashlib.sha256(service_id.encode("utf-8", "surrogatepass")).hexdigest()
         return self.directory / f"{digest}.json"
@@ -94,10 +123,13 @@ class StateStore:
     def load(self, service_id: str) -> SavedState | StateReadError:
         path = self.path_for(service_id)
         try:
-            raw = path.read_bytes()
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    return StateReadError("unreadable", f"not a regular file: {path}")
+                raw = stream.read()
         except FileNotFoundError as exc:
-            kind = "unreadable" if path.is_symlink() else "missing"
-            return StateReadError(kind, str(exc))
+            return StateReadError("missing", str(exc))
         except OSError as exc:
             return StateReadError("unreadable", str(exc))
 

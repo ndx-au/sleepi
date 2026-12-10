@@ -301,7 +301,7 @@ class LiveCheckCLI(unittest.IsolatedAsyncioTestCase):
                 second = await fixture.decision(2)
                 _, _, [report] = await check(fixture)
                 self.assert_matches(report, second)
-                await fixture.app_stack.aclose()
+                await fixture.stop_upstream()
                 await fixture.wait_view('data-state="asleep"')
                 await fixture.start_upstream()
                 await fixture.submit(seconds=0)

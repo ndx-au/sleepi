@@ -82,6 +82,7 @@ class WakeFixture:
         self.probed.clear()
         self.released.clear()
         self.health_finished.clear()
+        (self.root / "A-present").touch()
         await self.app_stack.enter_async_context(
             serve(self.app_a, address=self.app_address)
         )
@@ -90,6 +91,7 @@ class WakeFixture:
         # Let any held fixture request finish before closing the upstream socket.
         self.released.set()
         await self.app_stack.aclose()
+        (self.root / "A-present").unlink(missing_ok=True)
 
     def release_start(self, status=0):
         (self.root / "start-release").write_text(str(status))
@@ -152,6 +154,13 @@ async def wake_fixture(*, deadline=3, ready="http", default=41, idle=None):
             service_b = configured_service(root, "B", b)
             service_a["start"]["argv"] = [sys.executable, "-c", START]
             service_a["ready"]["deadline_seconds"] = deadline
+            service_a["ready"]["absent_probe"] = {
+                "argv": [
+                    sys.executable,
+                    "-c",
+                    "from pathlib import Path; raise SystemExit(Path('A-present').exists())",
+                ]
+            }
             if default is not None:
                 service_a["wake"] = {"min_awake_seconds": default}
             if idle is not None:

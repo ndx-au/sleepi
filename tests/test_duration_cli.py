@@ -148,7 +148,9 @@ class DurationCLI(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(page.url, origin)
 
                     await fixture.stop_app()
-                    self.assertIn('data-state="asleep"', (await fixture.read_a())[1])
+                    self.assertEqual(
+                        (await fixture.wait_state('data-state="asleep"'))[0], 503
+                    )
                     self.assertEqual(await fixture.read_b(), (201, "B application"))
                     self.assertEqual(fixture.counts(), [number, 0, 0, 0])
                     self.assertEqual(fixture.process.pid, initial_pid)

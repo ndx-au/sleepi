@@ -73,7 +73,7 @@ class WakeCLI(unittest.IsolatedAsyncioTestCase):
             self.assertIn(ORIGINAL, fixture.app_requests)
             await self.assert_b(fixture, 1)
             await fixture.stop_app()
-            await self.assert_state(fixture, ASLEEP)
+            self.assertEqual((await fixture.wait_state(ASLEEP))[0], 503)
             await self.assert_state(fixture, ASLEEP)
             await self.assert_b(fixture, 1)
 
@@ -258,7 +258,10 @@ class WakeCLI(unittest.IsolatedAsyncioTestCase):
                     timeout=3000
                 )
                 self.assertEqual(page.url, url)
-                self.assertEqual(fixture.app_requests, [path])
+                navigations = [
+                    url for url in fixture.app_requests if url != "/favicon.ico"
+                ]
+                self.assertEqual(navigations, [path])
                 await self.assert_b(fixture, 1)
             finally:
                 await browser.close()

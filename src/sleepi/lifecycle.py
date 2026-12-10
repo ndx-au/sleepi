@@ -5,10 +5,11 @@ import json
 import logging
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from decimal import Decimal
 from time import monotonic_ns
 from typing import Literal
+from uuid import UUID
 
 from aiohttp import ClientError, ClientSession
 
@@ -16,6 +17,8 @@ from .commands import CommandError, run_command
 from .config import Command, HttpProbe, ServiceConfig
 from .policy import ShutdownDecision, ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
+from .recovery import UpstreamObservation, decide_restart
+from .state import SavedState, StateStore, Transition, WakeHold
 
 LOGGER = logging.getLogger(__name__)
 READINESS_POLL_SECONDS = 0.2
@@ -27,13 +30,6 @@ class WakeAttempt:
     number: int
     seconds: int
     admitted_ns: int
-    ready_ns: int | None = None
-
-    @property
-    def deadline_ns(self) -> int | None:
-        if self.ready_ns is None:
-            return None
-        return self.ready_ns + self.seconds * NS_PER_SECOND
 
 
 @dataclass(frozen=True)
@@ -67,12 +63,19 @@ class ServiceLifecycle:
         client: ClientSession,
         *,
         daemon_instance: str,
+        store: StateStore,
+        boot_id: UUID | None,
         clock_ns: Callable[[], int] = monotonic_ns,
     ):
         self.config = config
         self.client = client
         self.clock_ns = clock_ns
         self.daemon_instance = daemon_instance
+        self.store = store
+        self.boot_id = boot_id
+        self._saved: SavedState | None = None
+        self.lifecycle_error: str | None = None
+        self._confirmed_absent = False
         self.state: Literal[
             "checking",
             "asleep",
@@ -85,7 +88,7 @@ class ServiceLifecycle:
         self.startup_error: str | None = None
         self.stop_error: str | None = None
         self.ready_generation = 0
-        self.wake_attempt: WakeAttempt | None = None
+        self.wake_hold: WakeHold | None = None
         self.last_idle_poll: IdlePoll | None = None
         self._attempt_number = 0
         self._poll_number = 0
@@ -94,22 +97,131 @@ class ServiceLifecycle:
         self._idle_worker: asyncio.Task[None] | None = None
         self._closing = False
 
-    def observe_initial_readiness(self) -> None:
-        self._transition = asyncio.create_task(self._observe_initial_readiness())
+    def begin_recovery(self) -> None:
+        self.state = "checking"
+        self.startup_error = None
+        self.stop_error = None
+        self.last_idle_poll = None
+        self._transition = asyncio.create_task(self._recover())
 
-    async def _observe_initial_readiness(self) -> None:
-        ready = await self._check_readiness()
-        if ready:
-            self._mark_ready()
-        else:
-            self.state = "asleep"
+    async def _recover(self) -> None:
+        saved = await asyncio.to_thread(self.store.load, self.config.id)
+        if isinstance(saved, SavedState):
+            self._saved = saved
+            if saved.boot_id == self.boot_id and saved.transition == "starting":
+                self.state = "starting"
+        elif saved.kind != "missing":
+            self._block_lifecycle(f"Saved state is {saved.kind}: {saved.detail}")
+        if self.boot_id is None:
+            self._block_lifecycle("Linux boot identity is unavailable.")
 
-    async def _check_readiness(self) -> bool:
+        observed: UpstreamObservation = "unknown"
         try:
             async with asyncio.timeout(self._startup_timeout):
-                return await is_ready(self.client, self.config.ready.probe)
+                while (observed := await self._observe_upstream()) == "unknown":
+                    await asyncio.sleep(READINESS_POLL_SECONDS)
         except TimeoutError:
+            pass
+        decision = decide_restart(
+            saved,
+            boot_id=self.boot_id,
+            on_boot=self.config.on_boot,
+            observed=observed,
+            now_ns=self.clock_ns(),
+        )
+        LOGGER.info(
+            "sleepi recovery %s",
+            json.dumps(
+                {
+                    "service": self.config.id,
+                    "daemon_instance": self.daemon_instance,
+                    "boot_id": str(self.boot_id) if self.boot_id else None,
+                    "on_boot": self.config.on_boot,
+                    "observation": observed,
+                    "reason": decision.reason,
+                    "action": decision.action,
+                }
+            ),
+        )
+        if decision.action == "wait":
+            self.startup_error = "Recovery could not confirm readiness or absence."
+            self.state = "unavailable"
+            self._confirmed_absent = False
+        elif decision.action == "adopt_ready":
+            await self._confirm_ready(decision.wake_hold)
+        elif decision.action == "adopt_asleep":
+            await self._confirm_asleep()
+        elif decision.action == "start":
+            self.state = "starting"
+            await self._start()
+        elif decision.action == "stop":
+            self.state = "stopping"
+            self.wake_hold = None
+            await self._stop()
+
+    async def _observe_upstream(self) -> UpstreamObservation:
+        if await is_ready(self.client, self.config.ready.probe):
+            return "ready"
+        absent_probe = self.config.ready.absent_probe
+        if absent_probe is not None and await is_ready(self.client, absent_probe):
+            return "absent"
+        return "unknown"
+
+    def _block_lifecycle(self, message: str) -> None:
+        self.lifecycle_error = "Lifecycle actions are disabled until state is repaired."
+        LOGGER.warning("Service %r: %s", self.config.id, message)
+
+    async def _publish(self, record: SavedState) -> bool:
+        if self.lifecycle_error:
             return False
+        if self._saved == record:
+            return True
+        # State fsync can stall independently of the other services. A shutdown
+        # waits for this publication before releasing the directory lock.
+        task = asyncio.create_task(
+            asyncio.to_thread(self.store.save, self.config.id, record)
+        )
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        except (OSError, ValueError) as exc:
+            self._block_lifecycle(f"Could not persist state: {exc}")
+            return False
+        self._saved = record
+        return True
+
+    async def _publish_intent(
+        self, transition: Transition, attempt: WakeAttempt | None = None
+    ) -> bool:
+        if self.boot_id is None:
+            return False
+        return await self._publish(
+            SavedState(
+                self.boot_id,
+                self._saved.stable if self._saved else None,
+                transition,
+                wake_hold=self.wake_hold if transition == "stopping" else None,
+                pending_wake_seconds=attempt.seconds if attempt else None,
+            )
+        )
+
+    async def _confirm_ready(self, hold: WakeHold | None = None) -> None:
+        if self.boot_id is not None:
+            await self._publish(SavedState(self.boot_id, "ready", wake_hold=hold))
+        self.wake_hold = hold
+        self._confirmed_absent = False
+        self.ready_generation += 1
+        self.last_idle_poll = None
+        self.state = "ready"
+
+    async def _confirm_asleep(self, *, stop_failed: bool = False) -> None:
+        if self.boot_id is not None:
+            await self._publish(SavedState(self.boot_id, "asleep"))
+        self.wake_hold = None
+        self._confirmed_absent = True
+        self.state = "unavailable" if stop_failed else "asleep"
 
     @property
     def _startup_timeout(self) -> float:
@@ -117,7 +229,14 @@ class ServiceLifecycle:
 
     @property
     def can_wake(self) -> bool:
-        return not self._closing and self.state in ("asleep", "failed", "unavailable")
+        return (
+            not self._closing
+            and not self.lifecycle_error
+            and (
+                (self._confirmed_absent and self.state in ("asleep", "unavailable"))
+                or self.state == "failed"
+            )
+        )
 
     @property
     def wake_admission(self) -> tuple[int, int] | None:
@@ -132,39 +251,37 @@ class ServiceLifecycle:
             return False
         self._attempt_number += 1
         attempt = WakeAttempt(self._attempt_number, seconds, self.clock_ns())
-        self.wake_attempt = attempt
         self.state = "starting"
         self.startup_error = None
         self.stop_error = None
         self._log_wake("admitted", attempt, admitted_ns=attempt.admitted_ns)
-        self._transition = asyncio.create_task(self._wake(attempt))
+        self._transition = asyncio.create_task(self._start(attempt))
         return True
 
-    async def _wake(self, attempt: WakeAttempt) -> None:
+    async def _start(self, attempt: WakeAttempt | None = None) -> None:
+        self._confirmed_absent = False
+        if not await self._publish_intent("starting", attempt):
+            self.state = "unavailable"
+            return
         try:
             async with asyncio.timeout(self._startup_timeout):
                 await run_command(self.config.start)
                 while not await is_ready(self.client, self.config.ready.probe):
                     await asyncio.sleep(READINESS_POLL_SECONDS)
         except CommandError as exc:
-            self._fail(f"Start command failed ({exc}).")
+            self._fail(f"Start command failed ({exc}).", retry=attempt is not None)
         except TimeoutError:
-            self._fail("Startup timed out.")
+            self._fail("Startup timed out.", retry=attempt is not None)
         else:
-            attempt = replace(attempt, ready_ns=self.clock_ns())
-            self.wake_attempt = attempt
-            self._mark_ready()
-            self._log_wake(
-                "ready",
-                attempt,
-                ready_ns=attempt.ready_ns,
-                deadline_ns=str(Decimal(attempt.deadline_ns)),
-            )
-
-    def _mark_ready(self) -> None:
-        self.ready_generation += 1
-        self.last_idle_poll = None
-        self.state = "ready"
+            hold = WakeHold(attempt.seconds, self.clock_ns()) if attempt else None
+            await self._confirm_ready(hold)
+            if attempt is not None and hold is not None:
+                self._log_wake(
+                    "ready",
+                    attempt,
+                    ready_ns=hold.ready_ns,
+                    deadline_ns=str(Decimal(hold.deadline_ns)),
+                )
 
     def start_idle_polling(
         self, observations: Callable[[int | None], ShutdownObservations]
@@ -181,7 +298,7 @@ class ServiceLifecycle:
             # accumulate ticks that could authorize a later transition.
             self._next_idle_poll_ns = monotonic_ns() + interval_ns
             await asyncio.sleep(interval)
-            if not self._closing and self.state == "ready":
+            if not self._closing and not self.lifecycle_error and self.state == "ready":
                 await self._evaluate_idle(observations)
 
     async def _evaluate_idle(
@@ -239,7 +356,7 @@ class ServiceLifecycle:
 
         expires_ns = min(self._next_idle_poll_ns, 2**63 - 1)
         if poll.observations.remaining_min_awake_seconds:
-            wake_deadline = self.wake_attempt.deadline_ns if self.wake_attempt else None
+            wake_deadline = self.wake_hold.deadline_ns if self.wake_hold else None
             if wake_deadline is None:
                 return None
             awake_ns = wake_deadline - self.clock_ns()
@@ -266,21 +383,46 @@ class ServiceLifecycle:
         }
 
     async def _stop(self) -> None:
+        if not await self._publish_intent("stopping"):
+            await self._confirm_ready(self.wake_hold)
+            return
+        self.stop_error = None
         try:
             await run_command(self.config.stop)
         except CommandError as exc:
             self.stop_error = f"Stop command failed ({exc})."
             LOGGER.warning("Service %r: %s", self.config.id, self.stop_error)
-            if await self._check_readiness():
-                self._mark_ready()
-            else:
-                self.wake_attempt = None
-                self.state = "unavailable"
         else:
-            self.stop_error = None
-            self.wake_attempt = None
-            self.state = "asleep"
-            LOGGER.info("Service %r: Stop command succeeded.", self.config.id)
+            if self.config.ready.absent_probe is None:
+                # A successful stop without an absence probe is an operator
+                # contract that teardown has already completed.
+                await self._stop_confirmed()
+                return
+
+        observed: UpstreamObservation = "unknown"
+        try:
+            async with asyncio.timeout(self._startup_timeout):
+                observed = await self._observe_upstream()
+        except TimeoutError:
+            pass
+        if observed == "absent" and self.stop_error is None:
+            await self._stop_confirmed()
+            return
+        if self.stop_error is None:
+            self.stop_error = "Stop returned successfully without confirming absence."
+            LOGGER.warning("Service %r: %s", self.config.id, self.stop_error)
+        if observed == "ready":
+            await self._confirm_ready(self.wake_hold)
+        elif observed == "absent":
+            await self._confirm_asleep(stop_failed=True)
+        else:
+            self._confirmed_absent = False
+            self.state = "unavailable"
+
+    async def _stop_confirmed(self) -> None:
+        self.stop_error = None
+        await self._confirm_asleep()
+        LOGGER.info("Service %r: Stop command succeeded.", self.config.id)
 
     def _log_wake(self, event: str, attempt: WakeAttempt, **timing) -> None:
         LOGGER.info(
@@ -296,22 +438,20 @@ class ServiceLifecycle:
             ),
         )
 
-    def _fail(self, message: str) -> None:
+    def _fail(self, message: str, *, retry: bool) -> None:
         self.startup_error = message
-        self.state = "failed"
+        self.state = "failed" if retry else "unavailable"
         LOGGER.warning("Service %r: %s", self.config.id, message)
 
     def connection_lost(self, generation: int) -> None:
         if self.state == "ready" and self.ready_generation == generation:
-            self.state = "asleep"
-            self.wake_attempt = None
-            self.last_idle_poll = None
+            self.begin_recovery()
 
     def remaining_min_awake_seconds(self) -> int | None:
         """Return remaining whole seconds rounded up for a known ready session."""
         if self.state != "ready":
             return None
-        deadline = self.wake_attempt.deadline_ns if self.wake_attempt else None
+        deadline = self.wake_hold.deadline_ns if self.wake_hold else None
         if deadline is None:
             return 0
         remaining_ns = max(0, deadline - self.clock_ns())

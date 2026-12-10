@@ -1,2 +1,3 @@
 include docs/configuration.md
+include docs/systemd/sleepi.service docs/systemd/operations.md
 recursive-include tests *.py

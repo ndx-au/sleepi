@@ -2,7 +2,7 @@
 
 Frodo is a mini PC that hosts Immich for three people who use it a few minutes a month. Sleepi is designed to give that memory and CPU time back to the host between visits. The tradeoff is a deliberate click and a few minutes of startup time when someone wants their photos.
 
-**Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and reports offline check decisions. [Product requirements](PRD.md)
+**Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and automatic sleep, and recovers service state across restarts. [Product requirements](PRD.md)
 
 ## What visitors see
 
@@ -14,7 +14,7 @@ Visitors use the same URL whether the service is awake or asleep. While awake, S
 2. Choose an idle probe that reflects real work. For a photo service, that might mean inspecting upload activity and background jobs through a command or querying an application endpoint. Either returns JSON such as `{"idle_seconds": 1200}`. An agent can help identify timestamps worth trusting.
 3. Preview the decision with `sleepi --check --config ./sleepi.json`. Try it during a transfer and again when quiet. A failed probe keeps the service awake.
 4. Omit `--config` to use `sleepi.json` in the working directory. The offline report shows unknown runtime observations and any conditions that must be met before shutdown.
-5. Run `sleepi --config ./sleepi.json` to serve the configured front doors in the foreground. Sleepi checks each upstream for readiness when it starts.
+5. Run `sleepi --config ./sleepi.json` to serve the configured front doors in the foreground. Sleepi reconciles each service with its saved state and live probes. Set `--state-dir` to use a dedicated persistent directory. [Reference systemd deployment](docs/systemd/operations.md)
 
 By default, 30 minutes of observed inactivity makes a service eligible for shutdown. An unfinished HTTP transfer or an unexpired wake interval keeps it running. [Service block and shutdown rules](PRD.md#proposed-service-block)
 

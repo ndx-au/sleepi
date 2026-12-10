@@ -123,6 +123,10 @@ class SleepFixture:
             serve(self.upstream, address=self.app_address)
         )
 
+    async def stop_upstream(self):
+        await self.app_stack.aclose()
+        (self.root / f"{self.service_id}-online").unlink()
+
     def advance(self, seconds, nanoseconds=0):
         temporary = self.root / "next-clock"
         temporary.write_text(str(seconds * SECOND + nanoseconds))
@@ -210,6 +214,14 @@ async def configure_sleep_service(
         (root / f"{service_id}-online").touch()
     await fixture.start_upstream()
     service = configured_service(root, service_id, f"http://{fixture.app_address}")
+    service["ready"]["absent_probe"] = {
+        "argv": [
+            sys.executable,
+            "-c",
+            "import sys; from pathlib import Path; raise SystemExit(Path(sys.argv[1]).exists())",
+            f"{service_id}-online",
+        ]
+    }
     service["start"]["argv"][2] += f"Path({f'{service_id}-online'!r}).touch()\n"
     service["stop"]["argv"] = stop or [sys.executable, "-c", STOP, service_id]
     if command_probe:

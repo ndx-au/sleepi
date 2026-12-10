@@ -13,3 +13,10 @@ license = "MIT"
 
 [project.scripts]
 sleepi = "sleepi.cli:main"
+
+[tool.setuptools.data-files]
+"share/sleepi" = [
+    "docs/configuration.md",
+    "docs/systemd/operations.md",
+    "docs/systemd/sleepi.service",
+]

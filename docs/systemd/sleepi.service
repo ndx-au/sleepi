@@ -1,0 +1,20 @@
+[Unit]
+Description=Sleepi front-door proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=sleepi
+Group=sleepi
+WorkingDirectory=/etc/sleepi
+StateDirectory=sleepi
+StateDirectoryMode=0700
+RuntimeDirectory=sleepi
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/sleepi
+ExecStart=/opt/sleepi/bin/sleepi --config /etc/sleepi/sleepi.json --state-dir /var/lib/sleepi
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -4,8 +4,9 @@ import asyncio
 import os
 import signal
 from contextlib import AsyncExitStack
+from pathlib import Path
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
 from aiohttp.web_urldispatcher import _default_expect_handler
@@ -14,6 +15,7 @@ from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
 from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
+from .state import StateStore, read_boot_id
 from .status import serve_status
 from .wake_page import WAKE_PATH, return_path, wake_page
 
@@ -22,10 +24,19 @@ WAKE_ADMISSION = "sleepi.wake_admission"
 
 class FrontDoor:
     def __init__(
-        self, config: ServiceConfig, client: ClientSession, daemon_instance: str
+        self,
+        config: ServiceConfig,
+        client: ClientSession,
+        daemon_instance: str,
+        store: StateStore,
+        boot_id: UUID | None,
     ):
         self.lifecycle = ServiceLifecycle(
-            config, client, daemon_instance=daemon_instance
+            config,
+            client,
+            daemon_instance=daemon_instance,
+            store=store,
+            boot_id=boot_id,
         )
         self.proxy = HttpProxy(config.upstream, client)
 
@@ -93,8 +104,13 @@ class FrontDoor:
         return self.lifecycle.current_poll(self.proxy.veto_revision)
 
 
-async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
+async def run_daemon(services: tuple[ServiceConfig, ...], state_dir: Path) -> None:
     async with AsyncExitStack() as stack:
+        store = stack.enter_context(StateStore.open(state_dir))
+        try:
+            boot_id = read_boot_id()
+        except (OSError, ValueError):
+            boot_id = None
         front_doors = []
         daemon_instance = uuid4().hex
         for service in services:
@@ -106,7 +122,7 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
                     middlewares=(websocket_handshake,),
                 )
             )
-            front_door = FrontDoor(service, client, daemon_instance)
+            front_door = FrontDoor(service, client, daemon_instance, store, boot_id)
             front_doors.append(front_door)
             app = web.Application(client_max_size=16 * 1024)
             app.router.add_route(
@@ -136,13 +152,12 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
             await asyncio.gather(*(door.lifecycle.close() for door in front_doors))
 
         stack.push_async_callback(close_lifecycles)
-        for front_door in front_doors:
-            front_door.lifecycle.observe_initial_readiness()
-            front_door.lifecycle.start_idle_polling(front_door.shutdown_observations)
-
         stop = asyncio.Event()
         if os.name == "posix":
             loop = asyncio.get_running_loop()
             loop.add_signal_handler(signal.SIGTERM, stop.set)
             stack.callback(loop.remove_signal_handler, signal.SIGTERM)
+        for front_door in front_doors:
+            front_door.lifecycle.begin_recovery()
+            front_door.lifecycle.start_idle_polling(front_door.shutdown_observations)
         await stop.wait()
