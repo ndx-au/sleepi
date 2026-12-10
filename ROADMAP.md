@@ -1,18 +1,62 @@
-# Roadmap
+# Sleepi roadmap
 
-Replace the prompts below when the product brief is available. Link the authoritative PRD and record the plan revision. Keep execution evidence on the mapped issues.
+Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. The first deliverable lets an operator check whether a probe recognizes real work before giving Sleepi control of a service.
 
-## Milestones
+| Milestone | Phases | Qualification |
+| --- | --- | --- |
+| M0 · Inspect an idle policy | P00 | An operator can evaluate a multi-service configuration from the Python CLI without changing service state. |
+| M1 · Operate a supervised prototype | P01–P03, after M0 | Two local services complete independent sleep/wake cycles, explain their decisions and recover according to policy after reboot. |
+| M2 · Qualify Immich on Frodo | P04, after M1 | A real upload and background job survive the idle policy, a visitor can wake Immich, and comparable host measurements show whether the resources recovered justify the wait. |
 
-For each release or qualification point, assign a stable milestone ID. Describe the user outcome, contributing phases, dependencies and measurable release criteria. Identify any external qualification and where its evidence will be recorded.
+## P00 · Preview a shutdown decision
 
-## Phases
+**Entry:** The PRD supplies the service fields and probe contract. Use disposable command and HTTP probes with adjustable responses.
 
-Repeat this section for each planned phase, starting at P00.
+- Run `sleepi --check` against a two-service `./sleepi.json`. Verify that an explicit `--config` takes precedence. Exercise both probes just below and exactly at the idle threshold. Show the service ID, threshold, observation, wake interval, veto and decision. Offline daemon observations appear as unknown, with a conditional decision.
+- Verify the 1,800-second idle default, inherited minimum-awake interval and enabled request veto. A busy service exits successfully. Invalid config, probe failure, timeout and malformed output produce diagnostics and a nonzero exit.
+- Compare lifecycle invocation counts and saved state before and after checking. Both must be identical, and the check must work with the configured front-door port already occupied.
 
-### Pnn — Outcome
+### Workslice mappings
 
-- **Milestone and entry conditions** — parent milestone, predecessor gates, necessary fixtures or access.
-- **Outcome and scope** — what a user can do or which risk the phase resolves. Cite the PRD requirements covered and any exclusions.
-- **Exit gates** — observable integrated results, thresholds, environment and expected evidence. At phase entry, assign each gate to a slice.
-- **Workslice mappings** — at phase entry, link each stable Pnn-Snn ID to its live GitHub issue and list dependencies. Preserve IDs when refining scope.
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P00-S01](https://github.com/ndx-au/sleepi/issues/2) | CLI config discovery, explicit config precedence, validation and policy defaults | None |
+| [P00-S02](https://github.com/ndx-au/sleepi/issues/3) | Per-service command and HTTP probe observations, validation, failure and timeout diagnostics | P00-S01 |
+| [P00-S03](https://github.com/ndx-au/sleepi/issues/4) | Offline threshold decisions and diagnostics, unknown runtime observations, read-only execution with an occupied front door | P00-S01, P00-S02 |
+| [P00-S04](https://github.com/ndx-au/sleepi/issues/5) | Independent phase-exit verification of all integrated gates and known-bad controls | P00-S01, P00-S02, P00-S03 |
+
+## P01 · Reach and wake a service at one URL
+
+**Entry:** P00 passes. Provide two disposable HTTP upstreams, counted lifecycle commands and a readiness endpoint that can be delayed or failed.
+
+- From a browser, reach a ready upstream through Sleepi. At the same URL with the upstream asleep, a page visit or phone-style request leaves the start count at zero.
+- Submit two simultaneous wake requests and observe one start. Show startup status until readiness, then serve the original application. A startup timeout or failed command leaves the front door responsive and reports the failure.
+- Exercise both the default and an edited wake duration. Start the interval at readiness and show that the next wake again offers the configured default. Keep the second upstream available throughout.
+
+## P02 · Sleep automatically and explain the live decision
+
+**Entry:** P01 passes. Use a controllable clock, an upstream that streams data and an operator probe that can model a background job.
+
+- Drive a full cycle through the front door. Stop exactly once on an eligible poll after both timers permit shutdown. Repeat with recent activity near the end of the wake interval, a busy background job and a failed fresh probe. Each must defer teardown.
+- Hold an upload or streaming response open across an eligible poll. Verify the default veto protects the transfer and that disabling it permits teardown. An upgraded idle WebSocket alone permits teardown under the default rule.
+- Run check mode beside the daemon with a transfer in flight. Compare its explanation with the daemon’s decision for the same observations. Disconnect the live observation source and verify the check reports uncertainty. A slow probe or stop failure for one service must leave the other responsive.
+
+## P03 · Recover across daemon and host restarts
+
+**Entry:** P02 passes. Use a rebootable test host with a supervisor, persistent storage and controllable upstream startup policies.
+
+- Start Sleepi through the supervisor and reboot the host. Verify the observed front door and upstream for each policy: awake, asleep, and restore from each of the two prior stable states. Include a case where the upstream starts independently on boot.
+- Interrupt a transition and restart the daemon. Verify that it reconciles the actual upstream state, serializes any recovery action and serves an accurate status. Document first-run and unreadable-state behavior and exercise each case.
+- Repeat a manual wake and automatic sleep through the supervised entry point. Record the operator steps for configuration, startup, diagnosis and return to direct upstream access.
+
+## P04 · Measure the tradeoff on Frodo
+
+**Entry:** M1 qualifies. Arrange operator access, a suitable reboot window, a tested route back to direct Immich access and a second service for the isolation check.
+
+- Begin with read-only checks during an actual upload, background processing and a quiet interval. Record which activity signal distinguished each case. Enable teardown only after the observations agree with the workload.
+- Run the default 30-minute idle policy. Verify upload completion, background-job completion, uninterrupted access to the second service, a sleeping placeholder on an unattended phone request and a successful manual wake. Exercise all three reboot policies on Frodo.
+- Compare available host memory and idle CPU over matched observation windows with Immich awake and asleep. Include Sleepi overhead, record host load and measure click-to-ready latency. Add power readings if a meter is available. Record the measured savings and the operator’s keep, tune or revert decision on the qualification issue. Use this evidence when considering a Rust port.
+
+## Phase entry and evidence
+
+At each phase entry, map its gates to live GitHub workslice issues using stable Pnn-Snn IDs and dependency links. Record the tested revision, environment, passing observations, known-bad controls and independent review on those issues. [Delivery workflow](AGENTS.md)

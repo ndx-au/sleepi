@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "repository": "ndx-au/sleepi",
+  "reconciledAt": "2026-12-10T02:42:13+00:00",
+  "roadmapSha256": "1e26aee9f8b1fc1f06948b1cf778859122273ad2dbb61b1c61eb93d4cfb8c0ad",
+  "phases": {
+    "P00": {
+      "complete": false,
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P00-S01",
+          "number": 2,
+          "url": "https://github.com/ndx-au/sleepi/issues/2",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-10T02:41:02Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P00-S02",
+          "number": 3,
+          "url": "https://github.com/ndx-au/sleepi/issues/3",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-10T02:41:03Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P00-S03",
+          "number": 4,
+          "url": "https://github.com/ndx-au/sleepi/issues/4",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-10T02:41:05Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P00-S04",
+          "number": 5,
+          "url": "https://github.com/ndx-au/sleepi/issues/5",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-10T02:41:06Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
+      ]
+    },
+    "P01": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P02": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P03": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P04": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    }
+  }
+}
