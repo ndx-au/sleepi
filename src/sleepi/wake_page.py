@@ -13,7 +13,6 @@ def return_path(value: object) -> str:
     if (
         isinstance(value, str)
         and value.startswith("/")
-        and not value.startswith("//")
         and not any(character in value for character in "\\#")
         and all(32 < ord(character) < 127 for character in value)
     ):

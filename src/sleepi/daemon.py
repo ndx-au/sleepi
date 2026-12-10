@@ -57,8 +57,11 @@ class FrontDoor:
                     validation_error="Enter a nonnegative whole number of seconds.",
                 )
             self.lifecycle.begin_wake(seconds)
+        # Resolve on this origin first. The browser then removes the dot
+        # segment, preserving the slashes of the original application path.
+        location = f"/.{target}" if target.startswith("//") else target
         return web.Response(
-            status=303, headers={"Location": target, "Cache-Control": "no-store"}
+            status=303, headers={"Location": location, "Cache-Control": "no-store"}
         )
 
     def shutdown_observations(self, idle_seconds: int | None) -> ShutdownObservations:

@@ -190,6 +190,79 @@ class WakeCLI(unittest.IsolatedAsyncioTestCase):
             await self.assert_b(fixture, 1)
             self.assertFalse(fixture.probed.is_set())
 
+    async def test_wake_redirect_keeps_submitted_paths_on_front_door(self):
+        async with wake_fixture() as fixture:
+            peer_authority = fixture.origin_b.removeprefix("http://")
+            for path, location in (
+                (fixture.origin_b + "/app", "/"),
+                ("/\\app", "/"),
+                ("/app#fragment", "/"),
+                ("/app\n", "/"),
+                ("/app/%2f?q=%23", "/app/%2f?q=%23"),
+                (f"//{peer_authority}/app", f"/.//{peer_authority}/app"),
+                ("///photos/album?filter=%2f", "/.///photos/album?filter=%2f"),
+            ):
+                with self.subTest(path=path):
+                    async with fixture.session.post(
+                        fixture.origin_a + WAKE,
+                        data={"return_to": path, "seconds": "41"},
+                        allow_redirects=False,
+                    ) as response:
+                        self.assertEqual(response.status, 303)
+                        self.assertEqual(response.headers["Location"], location)
+            await fixture.wait_starts(1)
+            await self.assert_b(fixture, 1)
+
+    @unittest.skipUnless(
+        os.environ.get("SLEEPI_CHROMIUM"),
+        "set SLEEPI_CHROMIUM for installed Chromium gates",
+    )
+    async def test_browser_wakes_at_exact_double_slash_path(self):
+        from playwright.async_api import async_playwright
+
+        async with (
+            wake_fixture(deadline=8) as fixture,
+            async_playwright() as playwright,
+        ):
+            browser = await playwright.chromium.launch(
+                executable_path=os.environ["SLEEPI_CHROMIUM"]
+            )
+            try:
+                page = await browser.new_page()
+                path = "/" + ORIGINAL
+                url = fixture.origin_a + path
+                self.assertEqual((await page.goto(url, timeout=5000)).status, 503)
+                self.assertEqual(page.url, url)
+                self.assertEqual(
+                    await page.locator("[name=return_to]").input_value(), path
+                )
+                await self.assert_b(fixture, 0)
+                await page.get_by_role("button", name="Wake service").click(
+                    timeout=5000
+                )
+                starting = page.get_by_role("heading", name="Service is starting")
+                await starting.wait_for(timeout=2500)
+                self.assertEqual(page.url, url)
+                await fixture.wait_starts(1)
+                await self.assert_b(fixture, 1)
+                await fixture.start_app("hold")
+                fixture.release_start()
+                await asyncio.wait_for(fixture.probed.wait(), 1)
+                self.assertEqual((await page.reload(timeout=2000)).status, 503)
+                await starting.wait_for(timeout=1500)
+                self.assertEqual(page.url, url)
+                self.assertEqual(fixture.app_requests, [])
+                await self.assert_b(fixture, 1)
+                fixture.released.set()
+                await page.get_by_role("heading", name="A application").wait_for(
+                    timeout=3000
+                )
+                self.assertEqual(page.url, url)
+                self.assertEqual(fixture.app_requests, [path])
+                await self.assert_b(fixture, 1)
+            finally:
+                await browser.close()
+
     @unittest.skipUnless(
         os.environ.get("SLEEPI_CHROMIUM"),
         "set SLEEPI_CHROMIUM for installed Chromium gates",
