@@ -1,0 +1,51 @@
+# Sleepi configuration
+
+Sleepi reads a UTF-8 JSON file containing a nonempty `services` array. Set
+`--config PATH` to use a specific file. The default is `sleepi.json` in the
+process's working directory. Paths in command arguments are resolved by the
+command from that working directory.
+
+```json
+{
+  "services": [
+    {
+      "id": "photos",
+      "listen": "127.0.0.1:8080",
+      "upstream": "http://127.0.0.1:2283",
+      "idle": {
+        "probe": {"type": "http", "url": "http://127.0.0.1:2283/idle"},
+        "after_seconds": 1800,
+        "poll_seconds": 60,
+        "timeout_seconds": 5,
+        "veto_inflight_requests": true
+      },
+      "wake": {"min_awake_seconds": 1800},
+      "start": {"argv": ["./photos-up"]},
+      "stop": {"argv": ["./photos-down"]},
+      "ready": {
+        "probe": {"type": "http", "url": "http://127.0.0.1:2283/health"},
+        "deadline_seconds": 120
+      },
+      "on_boot": "restore"
+    }
+  ]
+}
+```
+
+| Field | Accepted values |
+| --- | --- |
+| `id` | Unique nonblank string within the file |
+| `listen` | `host:port` or `[IPv6]:port`, with a port from 1 to 65535 |
+| `upstream` | Absolute HTTP or HTTPS URL without a fragment |
+| `idle.probe`, `ready.probe` | `{"type":"http","url":"http://127.0.0.1:9000/idle"}` or `{"type":"command","argv":["./idle-check","photos"]}` |
+| `idle.after_seconds` | Nonnegative integer, defaults to 1800 |
+| `idle.poll_seconds` | Positive integer, defaults to 60 |
+| `idle.timeout_seconds` | Positive integer, defaults to 5 |
+| `idle.veto_inflight_requests` | Boolean, defaults to true |
+| `wake.min_awake_seconds` | Nonnegative integer, defaults to the service's effective `idle.after_seconds`. The `wake` object is optional |
+| `start`, `stop` | Object with an `argv` array of strings, beginning with the executable |
+| `ready.deadline_seconds` | Required positive integer |
+| `on_boot` | `awake`, `restore` or `asleep` |
+
+The CLI validates the entire file before checking any service. P00 validates
+the lifecycle and readiness settings for use in later phases.

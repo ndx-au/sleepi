@@ -1,0 +1,2 @@
+include docs/configuration.md
+recursive-include tests *.py
