@@ -44,27 +44,61 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 
 ## P02 · Sleep automatically and explain the live decision
 
-**Entry:** P01 passes. Use a controllable clock, an upstream that streams data and an operator probe that can model a background job.
+**Entry:** Clearance of the [independent P01 exit review](https://github.com/ndx-au/sleepi/issues/9) gates P02 execution. Its upstream prerequisites apply transitively. Use a controllable clock, an upstream that streams data and an operator probe that can model a background job.
 
 - Drive a full cycle through the front door. Stop exactly once on an eligible poll after both timers permit shutdown. Repeat with recent activity near the end of the wake interval, a busy background job and a failed fresh probe. Each must defer teardown.
 - Hold an upload or streaming response open across an eligible poll. Verify the default veto protects the transfer and that disabling it permits teardown. An upgraded idle WebSocket alone permits teardown under the default rule.
 - Run check mode beside the daemon with a transfer in flight. Compare its explanation with the daemon’s decision for the same observations. Disconnect the live observation source and verify the check reports uncertainty. A slow probe or stop failure for one service must leave the other responsive.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P02-S01](https://github.com/ndx-au/sleepi/issues/10) | Automatic stop on a fresh eligible poll, readiness-relative wake window, serialized lifecycle, cancellation, and failure recovery | [P01-S04](https://github.com/ndx-au/sleepi/issues/9) |
+| [P02-S02](https://github.com/ndx-au/sleepi/issues/11) | Streaming upload and response veto, opt-out, request cleanup and admission, and real WebSocket upgrade exclusion | [P02-S01](https://github.com/ndx-au/sleepi/issues/10) |
+| [P02-S03](https://github.com/ndx-au/sleepi/issues/12) | Read-only CLI explanation from the same daemon snapshot, unknown fallback, and required-probe diagnostics | [P02-S01](https://github.com/ndx-au/sleepi/issues/10), [P02-S02](https://github.com/ndx-au/sleepi/issues/11) |
+| [P02-S04](https://github.com/ndx-au/sleepi/issues/13) | Second-service responsiveness and independent lifecycle progress during probe and stop failures | [P02-S01](https://github.com/ndx-au/sleepi/issues/10) |
+| [P02-S05](https://github.com/ndx-au/sleepi/issues/14) | Independent verification of integrated P02 gates and known-bad controls | [P02-S01](https://github.com/ndx-au/sleepi/issues/10), [P02-S02](https://github.com/ndx-au/sleepi/issues/11), [P02-S03](https://github.com/ndx-au/sleepi/issues/12), [P02-S04](https://github.com/ndx-au/sleepi/issues/13) |
+
 ## P03 · Recover across daemon and host restarts
 
-**Entry:** P02 passes. Use a rebootable test host with a supervisor, persistent storage and controllable upstream startup policies.
+**Entry:** Clearance of the [independent P02 exit review](https://github.com/ndx-au/sleepi/issues/14) gates P03 execution. Its upstream prerequisites apply transitively. Use a rebootable Linux test guest with systemd, persistent storage and controllable upstream startup policies.
 
-- Start Sleepi through the supervisor and reboot the host. Verify the observed front door and upstream for each policy: awake, asleep, and restore from each of the two prior stable states. Include a case where the upstream starts independently on boot.
+- Start the installed Sleepi release through the reference systemd unit and perform a real guest kernel reboot. Verify the front door and upstream for awake, asleep, and restore from each prior stable state. Include independent upstream autostart. Multiple scenarios can share one reboot when each has a separate service, verified prior state and per-service evidence.
 - Interrupt a transition and restart the daemon. Verify that it reconciles the actual upstream state, serializes any recovery action and serves an accurate status. Document first-run and unreadable-state behavior and exercise each case.
 - Repeat a manual wake and automatic sleep through the supervised entry point. Record the operator steps for configuration, startup, diagnosis and return to direct upstream access.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P03-S01](https://github.com/ndx-au/sleepi/issues/15) | Durable per-service state, boot identity, same-boot restart and interrupted transition reconciliation, first run and unreadable state | [P02-S05](https://github.com/ndx-au/sleepi/issues/14) |
+| [P03-S02](https://github.com/ndx-au/sleepi/issues/16) | Reference systemd deployment, real guest reboot policy matrix and supervised manual wake followed by automatic sleep | [P03-S01](https://github.com/ndx-au/sleepi/issues/15) |
+| [P03-S03](https://github.com/ndx-au/sleepi/issues/17) | Operator configuration, startup, diagnosis and verified return to the direct upstream route | [P03-S01](https://github.com/ndx-au/sleepi/issues/15), [P03-S02](https://github.com/ndx-au/sleepi/issues/16) |
+| [P03-S04](https://github.com/ndx-au/sleepi/issues/18) | Independent verification of integrated P03 gates and known-bad controls | [P03-S01](https://github.com/ndx-au/sleepi/issues/15), [P03-S02](https://github.com/ndx-au/sleepi/issues/16), [P03-S03](https://github.com/ndx-au/sleepi/issues/17) |
+
 ## P04 · Measure the tradeoff on Frodo
 
-**Entry:** M1 qualifies. Arrange operator access, a suitable reboot window, a tested route back to direct Immich access and a second service for the isolation check.
+**M1 entry remains unmet.** Clearance requires the independent exit reviews for [P01](https://github.com/ndx-au/sleepi/issues/9), [P02](https://github.com/ndx-au/sleepi/issues/14) and [P03](https://github.com/ndx-au/sleepi/issues/18). Arrange operator access, book an actual Frodo reboot window, test the route back to direct Immich access and provide a second service for the isolation check.
+
+Authorized tests on disposable Immich v3.4.2 on Frodo may proceed provisionally when the technical prerequisites for each test are available. Record the tested revision, fixture scope and outstanding entry requirements. Keep live qualification open pending M1 and the operator's deployment, actual Frodo reboot, real unattended mobile-client test and keep/tune/revert decision. The P03 VM supplies generic supervised reboot evidence.
 
 - Begin with read-only checks during an actual upload, background processing and a quiet interval. Record which activity signal distinguished each case. Enable teardown only after the observations agree with the workload.
 - Run the default 30-minute idle policy. Verify upload completion, background-job completion, uninterrupted access to the second service, a sleeping placeholder on an unattended phone request and a successful manual wake. Exercise all three reboot policies on Frodo.
 - Compare available host memory and idle CPU over matched observation windows with Immich awake and asleep. Include Sleepi overhead, record host load and measure click-to-ready latency. Add power readings if a meter is available. Record the measured savings and the operator’s keep, tune or revert decision on the qualification issue. Use this evidence when considering a Rust port.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P04-S01](https://github.com/ndx-au/sleepi/issues/19) | Read-only agreement during actual upload, queue activity and quiet on disposable Immich on Frodo | M1 entry gate above |
+| [P04-S02](https://github.com/ndx-au/sleepi/issues/20) | Literal 30-minute policy, real upload and job completion, passive requests, manual wake and second-service continuity on the fixture | [P04-S01](https://github.com/ndx-au/sleepi/issues/19) |
+| [P04-S03](https://github.com/ndx-au/sleepi/issues/21) | Matched Frodo memory and idle CPU samples, Sleepi overhead, click-to-ready latency and power when available | [P04-S02](https://github.com/ndx-au/sleepi/issues/20) |
+| [P04-S04](https://github.com/ndx-au/sleepi/issues/22) | Read-only deployment preflight, supervised operator deployment and tested direct-access rollback | [P04-S02](https://github.com/ndx-au/sleepi/issues/20) |
+| [P04-S05](https://github.com/ndx-au/sleepi/issues/23) | All three Immich boot policies on Frodo in a booked operator window, including restore from both stable states | [P04-S04](https://github.com/ndx-au/sleepi/issues/22) |
+| [P04-S06](https://github.com/ndx-au/sleepi/issues/24) | An actual unattended mobile-client request on the deployed path leaves Immich asleep | [P04-S04](https://github.com/ndx-au/sleepi/issues/22) |
+| [P04-S07](https://github.com/ndx-au/sleepi/issues/25) | Measured tradeoff and the operator’s recorded keep, tune or revert qualification decision | [P04-S03](https://github.com/ndx-au/sleepi/issues/21), [P04-S05](https://github.com/ndx-au/sleepi/issues/23), [P04-S06](https://github.com/ndx-au/sleepi/issues/24) |
+| [P04-S08](https://github.com/ndx-au/sleepi/issues/26) | Independent phase-exit review of decisive checks, known-bad controls and M2 qualification | [P04-S01](https://github.com/ndx-au/sleepi/issues/19), [P04-S02](https://github.com/ndx-au/sleepi/issues/20), [P04-S03](https://github.com/ndx-au/sleepi/issues/21), [P04-S04](https://github.com/ndx-au/sleepi/issues/22), [P04-S05](https://github.com/ndx-au/sleepi/issues/23), [P04-S06](https://github.com/ndx-au/sleepi/issues/24), [P04-S07](https://github.com/ndx-au/sleepi/issues/25) |
 
 ## Phase entry and evidence
 
