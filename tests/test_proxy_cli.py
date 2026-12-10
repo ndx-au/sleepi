@@ -12,6 +12,8 @@ from tempfile import TemporaryDirectory
 from aiohttp import ClientError, ClientPayloadError, web
 from yarl import URL
 
+from sleepi.proxy import HttpProxy
+
 from .daemon_support import (
     WATCHDOG,
     action_count,
@@ -264,31 +266,56 @@ class ProxyCLI(unittest.IsolatedAsyncioTestCase):
         async def echo(request):
             return web.Response(text=request.raw_path)
 
-        with TemporaryDirectory() as folder:
-            root = Path(folder)
-            async with serve(echo) as upstream, client() as session:
-                service = configured_service(root, "unicode", upstream)
-                service["upstream"] += "/base/é?fixed=été"
-                write_config(root, [service])
-
-                async def fetch():
-                    origin = f"http://{service['listen']}"
-                    try:
-                        url = URL(origin + "/echo/%2f?q=%23", encoded=True)
-                        async with session.get(url) as response:
-                            return (
-                                (response.status, await response.text())
-                                if response.status != 503
-                                else False
-                            )
-                    except ClientError:
-                        return False
-
-                async with daemon(root):
-                    self.assertEqual(
-                        await eventually(fetch),
-                        (200, "/base/%C3%A9/echo/%2f?fixed=%C3%A9t%C3%A9&q=%23"),
+        mixed_target = (
+            "/base/%C3%A9/%2f/%41/echo/%2f?fixed=%2b%2f&label=%C3%A9t%C3%A9&q=%23"
+        )
+        async with serve(echo) as upstream, client() as session:
+            for prefix, expected in (
+                (
+                    "/base/é?fixed=été",
+                    "/base/%C3%A9/echo/%2f?fixed=%C3%A9t%C3%A9&q=%23",
+                ),
+                ("/base/%C3%A9/%2f/%41?fixed=%2b%2f&label=%C3%A9t%C3%A9", mixed_target),
+                ("/base/é/%2f/%41?fixed=%2b%2f&label=été", mixed_target),
+            ):
+                with self.subTest(prefix=prefix), TemporaryDirectory() as folder:
+                    root = Path(folder)
+                    service = configured_service(root, "unicode", upstream)
+                    service["upstream"] += prefix
+                    write_config(root, [service])
+                    target = URL(
+                        f"http://{service['listen']}/echo/%2f?q=%23", encoded=True
                     )
+
+                    async def fetch(target=target):
+                        try:
+                            async with session.get(target) as response:
+                                return (
+                                    (response.status, await response.text())
+                                    if response.status != 503
+                                    else False
+                                )
+                        except ClientError:
+                            return False
+
+                    async with daemon(root):
+                        self.assertEqual(await eventually(fetch), (200, expected))
+
+    async def test_configured_upstream_preserves_authority_semantics(self):
+        async with client() as session:
+            for host, expected in (
+                ("TÉST.example", "xn--tst-bma.example"),
+                ("[::1]", "[::1]"),
+            ):
+                with self.subTest(host=host):
+                    upstream = HttpProxy(
+                        f"http://é%41:p%3a@{host}:8080/é/%2f?tag=%41", session
+                    ).upstream
+                    self.assertEqual(
+                        upstream.raw_authority, f"%C3%A9%41:p%3a@{expected}:8080"
+                    )
+                    self.assertEqual(upstream.user, "éA")
+                    self.assertEqual(upstream.password, "p:")
 
     async def test_upload_first_bytes_arrive_before_client_eof(self):
         async with self.fixture() as (_, _, session, a, _, a_url, b_url):

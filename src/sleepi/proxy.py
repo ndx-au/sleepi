@@ -1,6 +1,8 @@
 """Stream ordinary HTTP between one front door and its upstream."""
 
 import logging
+from string import printable
+from urllib.parse import quote, urlsplit
 
 from aiohttp import (
     ClientConnectorError,
@@ -52,9 +54,27 @@ async def send_once(request, send):
         raise ClientError("Upstream connection lost") from exc
 
 
+def _configured_upstream(upstream: str) -> URL:
+    if upstream.isascii():
+        return URL(upstream, encoded=True)
+
+    parts = urlsplit(upstream)
+    userinfo, separator, host_port = parts.netloc.rpartition("@")
+    host_port = URL(f"//{host_port}").raw_authority
+    # Keep the host's IDNA encoding separate from UTF-8 quoting. Preserve
+    # all existing ASCII in the other components, including percent escapes.
+    return URL.build(
+        scheme=parts.scheme,
+        authority=quote(userinfo, safe=printable) + separator + host_port,
+        path=quote(parts.path, safe=printable),
+        query_string=quote(parts.query, safe=printable),
+        encoded=True,
+    )
+
+
 class HttpProxy:
     def __init__(self, upstream: str, client: ClientSession):
-        self.upstream = URL(upstream, encoded=upstream.isascii())
+        self.upstream = _configured_upstream(upstream)
         self.client = client
         self.inflight_requests = 0
 
