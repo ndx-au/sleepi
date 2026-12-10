@@ -3,8 +3,6 @@
 import asyncio
 import json
 import logging
-import os
-import signal
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -14,7 +12,10 @@ from typing import Literal
 
 from aiohttp import ClientError, ClientSession
 
+from .commands import CommandError, run_command
 from .config import Command, HttpProbe, ServiceConfig
+from .policy import ShutdownDecision, ShutdownObservations, decide_shutdown
+from .probe import ProbeError, observe_idle
 
 LOGGER = logging.getLogger(__name__)
 READINESS_POLL_SECONDS = 0.2
@@ -35,36 +36,14 @@ class WakeAttempt:
         return self.ready_ns + self.seconds * NS_PER_SECOND
 
 
-class CommandError(Exception):
-    """A configured action could not be run successfully."""
-
-
-async def run_command(command: Command) -> None:
-    """Run argv directly, killing and reaping a cancelled action."""
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *command.argv,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-            start_new_session=os.name == "posix",
-        )
-    except (OSError, ValueError) as exc:
-        raise CommandError(f"could not run command ({type(exc).__name__})") from exc
-    try:
-        status = await process.wait()
-    except asyncio.CancelledError:
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
-                process.kill()
-        except ProcessLookupError:
-            pass
-        await process.wait()
-        raise
-    if status:
-        raise CommandError(f"command exited with status {status}")
+@dataclass(frozen=True)
+class IdlePoll:
+    number: int
+    ready_generation: int
+    evaluated_ns: int
+    observations: ShutdownObservations
+    probe_error: dict[str, str] | None
+    decision: ShutdownDecision
 
 
 async def is_ready(client: ClientSession, probe: Command | HttpProbe) -> bool:
@@ -92,39 +71,61 @@ class ServiceLifecycle:
         self.config = config
         self.client = client
         self.clock_ns = clock_ns
-        self.state: Literal["checking", "asleep", "starting", "ready", "failed"] = (
-            "checking"
-        )
+        self.state: Literal[
+            "checking",
+            "asleep",
+            "starting",
+            "ready",
+            "failed",
+            "stopping",
+            "unavailable",
+        ] = "checking"
         self.startup_error: str | None = None
+        self.stop_error: str | None = None
         self.ready_generation = 0
         self.wake_attempt: WakeAttempt | None = None
+        self.last_idle_poll: IdlePoll | None = None
         self._attempt_number = 0
-        self._transition: asyncio.Task | None = None
+        self._poll_number = 0
+        self._transition: asyncio.Task[None] | None = None
+        self._idle_worker: asyncio.Task[None] | None = None
+        self._closing = False
 
     def observe_initial_readiness(self) -> None:
         self._transition = asyncio.create_task(self._observe_initial_readiness())
 
     async def _observe_initial_readiness(self) -> None:
+        ready = await self._check_readiness()
+        if ready:
+            self._mark_ready()
+        else:
+            self.state = "asleep"
+
+    async def _check_readiness(self) -> bool:
         try:
             async with asyncio.timeout(self._startup_timeout):
-                ready = await is_ready(self.client, self.config.ready.probe)
+                return await is_ready(self.client, self.config.ready.probe)
         except TimeoutError:
-            ready = False
-        self.state = "ready" if ready else "asleep"
+            return False
 
     @property
     def _startup_timeout(self) -> float:
         return min(self.config.ready.deadline_seconds, sys.float_info.max)
 
+    @property
+    def can_wake(self) -> bool:
+        return not self._closing and self.state in ("asleep", "failed", "unavailable")
+
     def begin_wake(self, seconds: int) -> bool:
         """Admit one explicit wake while on the front door's event loop."""
-        if self.state not in ("asleep", "failed"):
+        if not self.can_wake:
             return False
         self._attempt_number += 1
         attempt = WakeAttempt(self._attempt_number, seconds, self.clock_ns())
         self.wake_attempt = attempt
         self.state = "starting"
         self.startup_error = None
+        self.stop_error = None
         self._log_wake("admitted", attempt, admitted_ns=attempt.admitted_ns)
         self._transition = asyncio.create_task(self._wake(attempt))
         return True
@@ -141,15 +142,110 @@ class ServiceLifecycle:
             self._fail("Startup timed out.")
         else:
             attempt = replace(attempt, ready_ns=self.clock_ns())
-            self.ready_generation += 1
             self.wake_attempt = attempt
-            self.state = "ready"
+            self._mark_ready()
             self._log_wake(
                 "ready",
                 attempt,
                 ready_ns=attempt.ready_ns,
                 deadline_ns=str(Decimal(attempt.deadline_ns)),
             )
+
+    def _mark_ready(self) -> None:
+        self.ready_generation += 1
+        self.last_idle_poll = None
+        self.state = "ready"
+
+    def start_idle_polling(
+        self, observations: Callable[[int | None], ShutdownObservations]
+    ) -> None:
+        self._idle_worker = asyncio.create_task(self._poll_idle(observations))
+
+    async def _poll_idle(
+        self, observations: Callable[[int | None], ShutdownObservations]
+    ) -> None:
+        interval = min(self.config.idle.poll_seconds, sys.float_info.max)
+        while not self._closing:
+            # Wait one interval after work ends. Slow probes and stops never
+            # accumulate ticks that could authorize a later transition.
+            await asyncio.sleep(interval)
+            if not self._closing and self.state == "ready":
+                await self._evaluate_idle(observations)
+
+    async def _evaluate_idle(
+        self, observations: Callable[[int | None], ShutdownObservations]
+    ) -> None:
+        generation = self.ready_generation
+        self.last_idle_poll = None
+        error = None
+        try:
+            idle_seconds = await observe_idle(self.config.idle)
+        except ProbeError as exc:
+            idle_seconds = None
+            error = {"kind": exc.kind, "message": str(exc)}
+
+        if (
+            self._closing
+            or self.state != "ready"
+            or generation != self.ready_generation
+        ):
+            return
+
+        # Proxy admission, observation, and committing to stop all run on
+        # this event loop. Do not yield between sampling the veto and stopping.
+        observed = observations(idle_seconds)
+        decision = decide_shutdown(self.config.idle, observed)
+        self._poll_number += 1
+        poll = IdlePoll(
+            self._poll_number, generation, self.clock_ns(), observed, error, decision
+        )
+        self.last_idle_poll = poll
+        self._log_poll(poll)
+        if decision.outcome == "eligible":
+            self.state = "stopping"
+            self.last_idle_poll = None
+            await self._stop()
+
+    def _log_poll(self, poll: IdlePoll) -> None:
+        LOGGER.log(
+            logging.WARNING if poll.probe_error else logging.INFO,
+            "sleepi idle %s",
+            json.dumps(
+                {
+                    "service": self.config.id,
+                    "poll": poll.number,
+                    "ready_generation": poll.ready_generation,
+                    "evaluated_ns": poll.evaluated_ns,
+                    "idle_seconds": poll.observations.idle_seconds,
+                    "idle_after_seconds": self.config.idle.after_seconds,
+                    "remaining_min_awake_seconds": (
+                        poll.observations.remaining_min_awake_seconds
+                    ),
+                    "veto_inflight_requests": self.config.idle.veto_inflight_requests,
+                    "request_veto_active": poll.observations.request_veto_active,
+                    "probe_error": poll.probe_error,
+                    "decision": poll.decision.outcome,
+                    "decision_reasons": poll.decision.reasons,
+                }
+            ),
+        )
+
+    async def _stop(self) -> None:
+        try:
+            await run_command(self.config.stop)
+        except CommandError as exc:
+            self.stop_error = f"Stop command failed ({exc})."
+            LOGGER.warning("Service %r: %s", self.config.id, self.stop_error)
+            if await self._check_readiness():
+                self._mark_ready()
+            else:
+                self.wake_attempt = None
+                self.state = "unavailable"
+        else:
+            self.stop_error = None
+            self.wake_attempt = None
+            self.state = "asleep"
+            LOGGER.info("Service %r: Stop command succeeded.", self.config.id)
 
     def _log_wake(self, event: str, attempt: WakeAttempt, **timing) -> None:
         LOGGER.info(
@@ -174,6 +270,7 @@ class ServiceLifecycle:
         if self.state == "ready" and self.ready_generation == generation:
             self.state = "asleep"
             self.wake_attempt = None
+            self.last_idle_poll = None
 
     def remaining_min_awake_seconds(self) -> int | None:
         """Return remaining whole seconds rounded up for a known ready session."""
@@ -186,7 +283,12 @@ class ServiceLifecycle:
         return (remaining_ns + NS_PER_SECOND - 1) // NS_PER_SECOND
 
     async def close(self) -> None:
-        if self._transition is not None:
-            if not self._transition.cancelling():
-                self._transition.cancel()
-            await asyncio.gather(self._transition, return_exceptions=True)
+        self._closing = True
+        self.last_idle_poll = None
+        tasks = [
+            task for task in (self._transition, self._idle_worker) if task is not None
+        ]
+        for task in tasks:
+            if not task.cancelling():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

@@ -2,11 +2,12 @@
 
 import asyncio
 import json
-import subprocess
+import sys
 from typing import Literal
 
 import httpx
 
+from .commands import CommandError, run_command
 from .config import Command, HttpProbe, IdlePolicy
 
 
@@ -17,47 +18,24 @@ class ProbeError(Exception):
 
 
 async def observe_idle(policy: IdlePolicy) -> int:
-    probe = policy.probe
-    timeout = policy.timeout_seconds
     try:
-        if isinstance(probe, Command):
-            output = await asyncio.to_thread(_run_command, probe, timeout)
-        else:
-            output = await _request(probe, timeout)
-    except (subprocess.TimeoutExpired, TimeoutError) as exc:
+        async with asyncio.timeout(min(policy.timeout_seconds, sys.float_info.max)):
+            if isinstance(policy.probe, Command):
+                output = await run_command(policy.probe, capture=True)
+            else:
+                output = await _request(policy.probe)
+    except CommandError as exc:
+        raise ProbeError("failed", str(exc)) from exc
+    except TimeoutError as exc:
         raise ProbeError(
-            "timeout", f"exceeded configured timeout ({timeout}s)"
+            "timeout", f"exceeded configured timeout ({policy.timeout_seconds}s)"
         ) from exc
     return _parse_idle(output)
 
 
-def _run_command(command: Command, timeout: int) -> bytes:
-    try:
-        result = subprocess.run(
-            command.argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            check=False,
-        )
-    except (OSError, ValueError, OverflowError) as exc:
-        raise ProbeError(
-            "failed", f"could not run command ({type(exc).__name__})"
-        ) from exc
-    if result.returncode:
-        if result.returncode < 0:
-            raise ProbeError(
-                "failed", f"command terminated by signal {-result.returncode}"
-            )
-        raise ProbeError("failed", f"command exited with status {result.returncode}")
-    return result.stdout
-
-
-async def _request(probe: HttpProbe, timeout: int) -> bytes:
+async def _request(probe: HttpProbe) -> bytes:
     try:
         async with (
-            asyncio.timeout(timeout),
             httpx.AsyncClient(timeout=None, trust_env=False) as client,
             client.stream("GET", probe.url) as response,
         ):

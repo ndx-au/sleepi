@@ -72,10 +72,10 @@ async def eventually(predicate, timeout=WATCHDOG):
 
 
 @asynccontextmanager
-async def daemon(root, *args):
+async def daemon(root, *args, env=None):
     with (root / "daemon.log").open("wb") as log:
         process = await asyncio.create_subprocess_exec(
-            CLI, *args, cwd=root, stdout=log, stderr=log
+            CLI, *args, cwd=root, stdout=log, stderr=log, env=env
         )
         try:
             yield process

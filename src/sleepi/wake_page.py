@@ -28,18 +28,21 @@ def wake_page(
         "checking": "Checking service readiness",
         "asleep": "Service is asleep",
         "starting": "Service is starting",
+        "stopping": "Service is stopping",
         "failed": "Service failed to start",
+        "unavailable": "Service is unavailable",
         "ready": "Service is ready",
     }[state]
     headers = {"Cache-Control": "no-store"}
     head = ""
     content = ""
-    if state in ("checking", "starting"):
+    if state in ("checking", "starting", "stopping"):
         headers["Retry-After"] = "1"
         head = '<meta http-equiv="refresh" content="1">'
-    elif state in ("asleep", "failed"):
-        if lifecycle.startup_error:
-            content = f"<p>{escape(lifecycle.startup_error)}</p>"
+    elif lifecycle.can_wake:
+        error = lifecycle.startup_error or lifecycle.stop_error
+        if error:
+            content = f"<p>{escape(error)}</p>"
         if validation_error:
             content += f'<p role="alert">{escape(validation_error)}</p>'
         label = "Retry wake" if state == "failed" else "Wake service"

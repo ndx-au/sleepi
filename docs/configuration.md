@@ -84,12 +84,30 @@ has ended. If Sleepi loses the ability to connect to a previously ready
 upstream, it returns to the wake page. An HTTP error sent by the upstream
 continues through the proxy as an application response.
 
+## Automatic sleep
+
 An idle command runs its argument array directly in the working directory. An
 HTTP idle probe sends one GET to the configured URL and requires a 2xx
 response. Both have the configured deadline and expect a JSON object with a
 nonnegative integer `idle_seconds` on standard output or in the HTTP body.
 A result of zero means activity now. The command and endpoint should be
 read-only.
+
+While the service is ready, Sleepi polls for idle activity. It runs the stop
+command when the current reading is positive and meets the idle threshold,
+the wake interval has elapsed, and the request veto permits shutdown. A
+failed idle probe keeps the service running. Each `sleepi idle ` log entry
+includes the service ID, poll number, observations and decision reasons.
+
+The original URL shows a refreshing 503 status page while the stop command
+runs. After a successful stop, the sleeping page offers the configured wake
+duration. A wake submission during teardown leaves the transition in place.
+
+When a stop fails, Sleepi logs the reason and checks upstream readiness. A
+ready upstream resumes serving at its original URL and can stop on a later
+eligible poll. If the upstream is unavailable, the original URL shows the
+stop error and offers a deliberate wake. The daemon waits a poll interval
+between evaluations, including after a slow probe or stop attempt.
 
 ## Check output
 

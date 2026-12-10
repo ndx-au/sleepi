@@ -40,7 +40,7 @@ class FrontDoor:
             return web.Response(status=415, text="Submit the Sleepi wake form.\n")
         form = await request.post()
         target = return_path(form.get("return_to"))
-        if self.lifecycle.state in ("asleep", "failed"):
+        if self.lifecycle.can_wake:
             values = form.getall("seconds", [])
             try:
                 if (
@@ -96,12 +96,16 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
             )
             await runner.setup()
             stack.push_async_callback(runner.cleanup)
-            stack.push_async_callback(front_door.lifecycle.close)
             address = urlsplit(f"//{service.listen}")
             await web.TCPSite(runner, address.hostname, address.port).start()
 
+        async def close_lifecycles() -> None:
+            await asyncio.gather(*(door.lifecycle.close() for door in front_doors))
+
+        stack.push_async_callback(close_lifecycles)
         for front_door in front_doors:
             front_door.lifecycle.observe_initial_readiness()
+            front_door.lifecycle.start_idle_polling(front_door.shutdown_observations)
 
         stop = asyncio.Event()
         if os.name == "posix":
