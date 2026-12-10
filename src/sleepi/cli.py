@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, ServiceConfig, load_config
+from .policy import ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
 
 
@@ -42,6 +43,11 @@ async def _check(services: tuple[ServiceConfig, ...]) -> int:
                 f"sleepi: service {service.id!r}: probe {exc.kind}: {exc}",
                 file=sys.stderr,
             )
+        observations = ShutdownObservations(idle_seconds)
+        decision = decide_shutdown(service.idle, observations)
+        remaining = observations.remaining_min_awake_seconds
+        active_veto = observations.request_veto_active
+        request_veto = "unknown" if active_veto is None else active_veto
         print(
             json.dumps(
                 {
@@ -50,7 +56,17 @@ async def _check(services: tuple[ServiceConfig, ...]) -> int:
                     "probe_error": probe_error,
                     "idle_after_seconds": service.idle.after_seconds,
                     "min_awake_seconds": service.min_awake_seconds,
+                    "remaining_min_awake_seconds": "unknown"
+                    if remaining is None
+                    else remaining,
                     "veto_inflight_requests": service.idle.veto_inflight_requests,
+                    "request_veto_active": (
+                        request_veto
+                        if service.idle.veto_inflight_requests
+                        else "not_applicable"
+                    ),
+                    "decision": decision.outcome,
+                    "decision_reasons": decision.reasons,
                 }
             )
         )

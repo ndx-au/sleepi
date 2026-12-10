@@ -56,3 +56,24 @@ response. Both have the configured deadline and expect a JSON object with a
 nonnegative integer `idle_seconds` on standard output or in the HTTP body.
 A result of zero means activity now. The command and endpoint should be
 read-only.
+
+## Check output
+
+`sleepi --check` prints one JSON object per service, in file order. The
+report includes the service ID, the measured `idle_seconds`, the resolved
+`idle_after_seconds` and `min_awake_seconds`, the runtime
+`remaining_min_awake_seconds`, the configured `veto_inflight_requests` and
+the runtime `request_veto_active`. P00 reports unavailable runtime values
+as `"unknown"`. With the veto disabled, its observation is
+`"not_applicable"`.
+
+`decision` is `"defer"` when a known condition prevents shutdown. At or
+above the idle threshold, the offline answer is `"conditional"` pending
+the runtime conditions in `decision_reasons`. A failed probe yields a
+null `idle_seconds`, a `probe_error` with its kind and message, and a
+defer decision. A successful probe yields a null `probe_error`.
+
+A healthy busy service exits successfully. A configuration or required
+probe error prints a diagnostic to standard error and exits with status 1.
+Check mode reads the config, runs the idle probes and prints results. It
+leaves front-door listeners, lifecycle commands and saved state untouched.

@@ -2,7 +2,7 @@
 
 Frodo is a mini PC that hosts Immich for three people who use it a few minutes a month. Sleepi is designed to give that memory and CPU time back to the host between visits. The tradeoff is a deliberate click and a few minutes of startup time when someone wants their photos.
 
-**Project status:** Sleepi is at the specification stage. The first implementation will be a persistent Python CLI. The commands below describe its planned interface. [Product requirements](PRD.md)
+**Project status:** The Python CLI supports offline check mode. The proxy, wake flow and daemon are planned for later phases. [Product requirements](PRD.md)
 
 ## What visitors see
 
@@ -10,10 +10,10 @@ Visitors use the same URL whether the service is awake or asleep. While awake, S
 
 ## How operators configure it
 
-1. Give each service a block in `sleepi.json` with a listening address, upstream URL, start and stop actions, and readiness check.
+1. Install Sleepi in a Python 3.11+ virtual environment with `python -m pip install .`. Add each service to `sleepi.json` with a listening address, upstream URL, lifecycle actions and readiness check. [Configuration format](docs/configuration.md)
 2. Choose an idle probe that reflects real work. For a photo service, that might mean inspecting upload activity and background jobs through a command or querying an application endpoint. Either returns JSON such as `{"idle_seconds": 1200}`. An agent can help identify timestamps worth trusting.
 3. Preview the decision with `sleepi --check --config ./sleepi.json`. Try it during a transfer and again when quiet. A failed probe keeps the service awake.
-4. Run `sleepi --config ./sleepi.json` under a supervisor that starts at boot. The CLI also discovers `sleepi.json` in its working directory. Each service can start awake, start asleep, or restore its previous state.
+4. Omit `--config` to use `sleepi.json` in the working directory. The offline report shows unknown runtime observations and any conditions that must be met before shutdown.
 
 By default, 30 minutes of observed inactivity makes a service eligible for shutdown. An unfinished HTTP transfer or an unexpired wake interval keeps it running. [Service block and shutdown rules](PRD.md#proposed-service-block)
 
