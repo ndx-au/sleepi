@@ -21,6 +21,13 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_listener("[::1]:80"), ("::1", 80, "[::1]"))
         self.assertEqual(_listener("192.168.1.2:8080")[2], "192.168.1.2:8080")
 
+    def test_explicit_shared_address_listener(self):
+        for ip in ("100.64.0.0", "100.100.1.2", "100.127.255.255"):
+            self.assertEqual(_listener(ip + ":8765"), (ip, 8765, ip + ":8765"))
+        for ip in ("100.63.255.255", "100.128.0.0"):
+            with self.assertRaises(ValueError):
+                _listener(ip + ":8765")
+
     async def test_boundary_and_admission(self):
         service = SimpleNamespace(id="example")
         host = "127.0.0.1:8765"
