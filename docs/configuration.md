@@ -47,8 +47,18 @@ command from that working directory.
 | `ready.deadline_seconds` | Required positive integer |
 | `on_boot` | `awake`, `restore` or `asleep` |
 
-The CLI validates the entire file before checking any service. P00 validates
-the lifecycle and readiness settings for use in later phases.
+The CLI validates the entire file before starting listeners or checking any
+service. On daemon startup, each service gets one read-only readiness
+attempt within its configured deadline. A readiness command succeeds on
+exit zero. An HTTP readiness probe succeeds on a 2xx response.
+
+The upstream URL's path is a prefix. For example,
+`http://localhost:8081/base/?fixed=1` and a front-door request of
+`/photos/%2F?size=large` produce `/base/photos/%2F?fixed=1&size=large`.
+Sleepi preserves the encoded path and query values and passes the upstream
+response status and Location through. If the upstream transfer fails
+before sending headers, Sleepi returns a local 503. A transfer that fails
+after headers were sent ends with a disconnected response.
 
 An idle command runs its argument array directly in the working directory. An
 HTTP idle probe sends one GET to the configured URL and requires a 2xx

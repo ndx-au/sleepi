@@ -1,4 +1,4 @@
-"""Installed entry point for the read-only operator check."""
+"""Installed entry point for the foreground daemon and read-only check."""
 
 import argparse
 import asyncio
@@ -7,15 +7,14 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, ServiceConfig, load_config
+from .daemon import run_daemon
 from .policy import ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="sleepi")
-    parser.add_argument(
-        "--check", action="store_true", required=True, help="check each service once"
-    )
+    parser.add_argument("--check", action="store_true", help="check each service once")
     parser.add_argument(
         "--config", type=Path, default=Path("sleepi.json"), help="configuration file"
     )
@@ -26,7 +25,17 @@ def main() -> int:
         print(f"sleepi: config error: {exc}", file=sys.stderr)
         return 1
 
-    return asyncio.run(_check(services))
+    if args.check:
+        return asyncio.run(_check(services))
+
+    try:
+        asyncio.run(run_daemon(services))
+    except OSError as exc:
+        print(f"sleepi: daemon error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        pass
+    return 0
 
 
 async def _check(services: tuple[ServiceConfig, ...]) -> int:
