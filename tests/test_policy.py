@@ -6,6 +6,15 @@ from sleepi.policy import ShutdownObservations, decide_shutdown
 
 
 class ShutdownPolicy(unittest.TestCase):
+    def test_zero_threshold_requires_positive_idle_time(self):
+        policy = IdlePolicy(Command(("unused",)), 0, 60, 5, True)
+        active = decide_shutdown(policy, ShutdownObservations(0, 0, False))
+        self.assertEqual(active.outcome, "defer")
+        self.assertEqual(active.reasons, ("Service is active now.",))
+
+        idle = decide_shutdown(policy, ShutdownObservations(1, 0, False))
+        self.assertEqual(idle.outcome, "eligible")
+
     def test_daemon_can_supply_live_observations(self):
         policy = IdlePolicy(Command(("unused",)), 1800, 60, 5, True)
         cases = (

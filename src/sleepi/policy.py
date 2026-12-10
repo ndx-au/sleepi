@@ -26,6 +26,8 @@ def decide_shutdown(
     idle = observations.idle_seconds
     if idle is None:
         return ShutdownDecision("defer", ("Idle probe failed.",))
+    if idle == 0:
+        return ShutdownDecision("defer", ("Service is active now.",))
     if idle < policy.after_seconds:
         return ShutdownDecision(
             "defer", ("Observed idle time is below the threshold.",)

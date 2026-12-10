@@ -16,8 +16,8 @@ individual wake actually has left.
 The same side-effect-free function returns `defer` if any known condition
 prevents shutdown and `conditional` if every known condition passes and
 required observations are missing. It returns `eligible` when the idle probe
-meets the inclusive threshold, the wake interval has expired, and the request
-veto is inactive or disabled.
+reports a positive value that meets the inclusive threshold, the wake
+interval has expired, and the request veto is inactive or disabled.
 
 The future daemon supplies the observations, including request accounting
 that excludes upgraded WebSockets, and owns any lifecycle action. Check mode

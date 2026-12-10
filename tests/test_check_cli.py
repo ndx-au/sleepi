@@ -71,6 +71,18 @@ class OfflineCheckCLI(unittest.TestCase):
                     conditions.append("No in-flight HTTP request may veto shutdown.")
                 self.assertEqual(report["decision_reasons"], conditions)
 
+    def test_zero_threshold_distinguishes_active_from_idle_for_both_transports(self):
+        self.command["idle"]["after_seconds"] = 0
+        self.http["idle"]["after_seconds"] = 0
+        del self.http["wake"]
+        for observed, decision in ((0, "defer"), (1, "conditional")):
+            for report in self.healthy_reports(observed, observed):
+                with self.subTest(service=report["id"], observed=observed):
+                    self.assertEqual(report["idle_after_seconds"], 0)
+                    self.assertEqual(report["min_awake_seconds"], 0)
+                    self.assertIsNone(report["probe_error"])
+                    self.assertEqual(report["decision"], decision)
+
     def test_reports_configured_values_and_unknown_observations(self):
         expected = {
             "command": (1800, 1800, True, "unknown", "unknown"),
@@ -123,6 +135,26 @@ class OfflineCheckCLI(unittest.TestCase):
         self.assertIn("service 'http'.idle.after_seconds", result.stderr)
         self.assertFalse(self.probe_log.exists())
         self.assertEqual(self.server.requests, [])
+
+    def test_upstream_fragment_rejects_config_before_probing(self):
+        for fragment in ("#label", "#"):
+            with self.subTest(fragment=fragment):
+                self.http["upstream"] = f"http://127.0.0.1:8081/{fragment}"
+                self.configure(1800, 42)
+                result = check(self.root)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("config error", result.stderr)
+                self.assertIn("service 'http'.upstream", result.stderr)
+                self.assertIn("without a fragment", result.stderr)
+                self.assertFalse(self.probe_log.exists())
+                self.assertEqual(self.server.requests, [])
+
+    def test_encoded_upstream_hash_is_accepted(self):
+        self.http["upstream"] = "http://127.0.0.1:8081/%23"
+        self.healthy_reports(1800, 42)
+        self.assertEqual(self.probe_log.read_bytes(), b"probe\n")
+        self.assertEqual(self.server.requests, ["/idle"])
 
     def assert_holder_responds(self, holder):
         with (

@@ -100,7 +100,7 @@ def _url(value, label):
                 url.scheme in {"http", "https"}
                 and url.hostname
                 and (url.port is None or url.port > 0)
-                and not url.fragment
+                and "#" not in value
             ):
                 return value
         except ValueError:

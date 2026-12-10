@@ -67,9 +67,10 @@ the runtime `request_veto_active`. P00 reports unavailable runtime values
 as `"unknown"`. With the veto disabled, its observation is
 `"not_applicable"`.
 
-`decision` is `"defer"` when a known condition prevents shutdown. At or
-above the idle threshold, the offline answer is `"conditional"` pending
-the runtime conditions in `decision_reasons`. A failed probe yields a
+`decision` is `"defer"` when a known condition prevents shutdown. An idle
+observation of zero always defers. For a positive observation at or above
+the idle threshold, the offline answer is `"conditional"` pending the
+runtime conditions in `decision_reasons`. A failed probe yields a
 null `idle_seconds`, a `probe_error` with its kind and message, and a
 defer decision. A successful probe yields a null `probe_error`.
 
