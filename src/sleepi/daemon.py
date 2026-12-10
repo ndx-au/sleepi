@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
+from aiohttp.web_urldispatcher import _default_expect_handler
 
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
@@ -15,6 +16,8 @@ from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
 from .status import serve_status
 from .wake_page import WAKE_PATH, return_path, wake_page
+
+WAKE_ADMISSION = "sleepi.wake_admission"
 
 
 class FrontDoor:
@@ -25,6 +28,13 @@ class FrontDoor:
             config, client, daemon_instance=daemon_instance
         )
         self.proxy = HttpProxy(config.upstream, client)
+
+    async def expect_request(self, request: web.Request) -> None:
+        if request.method == "POST" and request.rel_url.path == WAKE_PATH:
+            # Capture admission before aiohttp acknowledges the headers and
+            # yields while sending the interim response.
+            request[WAKE_ADMISSION] = self.lifecycle.wake_admission
+        await _default_expect_handler(request)
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         if request.rel_url.path == WAKE_PATH:
@@ -44,9 +54,10 @@ class FrontDoor:
     async def wake(self, request: web.Request) -> web.Response:
         if request.content_type != "application/x-www-form-urlencoded":
             return web.Response(status=415, text="Submit the Sleepi wake form.\n")
+        admission = request.get(WAKE_ADMISSION, self.lifecycle.wake_admission)
         form = await request.post()
         target = return_path(form.get("return_to"))
-        if self.lifecycle.can_wake:
+        if admission is not None and admission == self.lifecycle.wake_admission:
             values = form.getall("seconds", [])
             try:
                 if (
@@ -98,7 +109,12 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
             front_door = FrontDoor(service, client, daemon_instance)
             front_doors.append(front_door)
             app = web.Application(client_max_size=16 * 1024)
-            app.router.add_route("*", "/{path:.*}", front_door.handle)
+            app.router.add_route(
+                "*",
+                "/{path:.*}",
+                front_door.handle,
+                expect_handler=front_door.expect_request,
+            )
             runner = web.AppRunner(
                 app,
                 auto_decompress=False,

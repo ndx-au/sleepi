@@ -43,8 +43,8 @@ def main() -> int:
 
 async def _check(services: tuple[ServiceConfig, ...]) -> int:
     failed = False
-    live_results = await asyncio.gather(*(read_status(service) for service in services))
-    for service, live in zip(services, live_results):
+    for service in services:
+        live = await read_status(service)
         if live is None:
             probe_error = None
             try:
@@ -90,5 +90,5 @@ async def _check(services: tuple[ServiceConfig, ...]) -> int:
         }
         if live is not None:
             report.update(live.identity)
-        print(json.dumps(report))
+        print(json.dumps(report), flush=True)
     return int(failed)

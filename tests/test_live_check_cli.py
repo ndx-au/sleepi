@@ -3,6 +3,7 @@ import json
 import os
 import unittest
 from contextlib import asynccontextmanager
+from time import monotonic_ns
 from unittest.mock import patch
 
 from aiohttp import web
@@ -118,6 +119,76 @@ class LiveCheckCLI(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["idle_seconds"], idle_seconds)
         self.assertEqual(report["decision"], decision)
         self.assertNotIn("poll", report)
+
+    async def test_later_service_refreshes_after_held_earlier_fallback(self):
+        for expire in (False, True):
+            with self.subTest(expire=expire):
+                transfer = HeldTransfer("response")
+                async with sleep_fixture(
+                    peer=True, peer_handler=transfer.upstream, peer_poll_seconds=2
+                ) as a:
+                    b = a.peer
+                    state = a.root / "sleepi.state.json"
+                    state.write_bytes(b"seeded\n")
+                    async with b.session.get(b.origin + "/fixture/body") as response:
+                        try:
+                            self.assertEqual(
+                                await response.content.readexactly(len(FIRST)), FIRST
+                            )
+                            held_a = await a.next_poll()
+                            (await b.next_poll()).set_result(idle(1800))
+                            self.assertTrue(
+                                (await b.decision(1))["request_veto_active"]
+                            )
+                            expires = (await read_wire(socket_path(b)))["expires_ns"]
+                            checking = asyncio.create_task(check(a))
+                            try:
+                                fallback_a = await a.next_poll(timeout=1)
+                                self.assertFalse(held_a.done())
+                                self.assertLess(monotonic_ns(), expires)
+                                transfer.release.set()
+                                self.assertEqual(await response.read(), LAST)
+                                if expire:
+                                    held_b = await b.next_poll()
+                                    self.assertGreaterEqual(monotonic_ns(), expires)
+                                    self.assertFalse(held_b.done())
+                                async with asyncio.timeout(1):
+                                    while True:
+                                        (
+                                            reader,
+                                            writer,
+                                        ) = await asyncio.open_unix_connection(
+                                            socket_path(b)
+                                        )
+                                        try:
+                                            if not await reader.read():
+                                                break
+                                        finally:
+                                            writer.close()
+                                            await writer.wait_closed()
+                                        await asyncio.sleep(0.01)
+                                before = b.poll_calls
+                                b.idle_override = lambda: idle(1800)
+                                fallback_a.set_result(idle(1800))
+                                code, diagnostics, reports = await checking
+                                self.assertEqual((code, diagnostics), (0, ""))
+                                if not expire:
+                                    self.assertLess(monotonic_ns(), expires)
+                                self.assertEqual(
+                                    [report["id"] for report in reports], ["A", "B"]
+                                )
+                                for report in reports:
+                                    self.assert_offline(report)
+                                self.assertEqual(b.poll_calls, before + 1)
+                                self.assertEqual(
+                                    (a.counts(), b.counts()), ((0, 0), (0, 0))
+                                )
+                                self.assertEqual(state.read_bytes(), b"seeded\n")
+                            finally:
+                                checking.cancel()
+                                await asyncio.gather(checking, return_exceptions=True)
+                        finally:
+                            transfer.release.set()
 
     async def test_live_check_matches_daemon_during_a_real_transfer(self):
         transfer = HeldTransfer("response")

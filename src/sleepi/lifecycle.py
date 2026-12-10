@@ -119,6 +119,13 @@ class ServiceLifecycle:
     def can_wake(self) -> bool:
         return not self._closing and self.state in ("asleep", "failed", "unavailable")
 
+    @property
+    def wake_admission(self) -> tuple[int, int] | None:
+        """Identify the current wakeable state before reading a visitor's form."""
+        if self.can_wake:
+            return self.ready_generation, self._attempt_number
+        return None
+
     def begin_wake(self, seconds: int) -> bool:
         """Admit one explicit wake while on the front door's event loop."""
         if not self.can_wake:

@@ -2,12 +2,13 @@ import asyncio
 import os
 import signal
 import unittest
+from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from .daemon_support import eventually
 from .sleep_support import APP, WATCHDOG, idle, sleep_fixture
-from .wake_support import ORIGINAL
+from .wake_support import ORIGINAL, WAKE
 
 
 class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
@@ -21,6 +22,61 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fixture.counts()[1], 0)
         self.assertEqual(await fixture.read(), (200, APP))
         return report
+
+    async def test_split_wake_from_stopping_window_cannot_start_after_stop(self):
+        for outcome, next_state in (
+            ("success", "asleep"),
+            ("fail-unavailable", "unavailable"),
+        ):
+            with self.subTest(outcome=outcome):
+                async with sleep_fixture() as fixture:
+                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.wait_for_pid("A-stop-1-pid")
+                    await fixture.wait_view('data-state="stopping"')
+
+                    origin = urlsplit(fixture.origin)
+                    reader, writer = await asyncio.open_connection(
+                        origin.hostname, origin.port
+                    )
+                    try:
+                        form = b"seconds=41&return_to=%2Fphotos"
+                        writer.write(
+                            (
+                                f"POST {WAKE} HTTP/1.1\r\nHost: {origin.netloc}\r\n"
+                                "Content-Type: application/x-www-form-urlencoded\r\n"
+                                f"Content-Length: {len(form)}\r\n"
+                                "Expect: 100-continue\r\nConnection: close\r\n\r\n"
+                            ).encode()
+                        )
+                        await writer.drain()
+                        async with asyncio.timeout(WATCHDOG):
+                            self.assertIn(
+                                b"100 Continue", await reader.readuntil(b"\r\n\r\n")
+                            )
+                            writer.write(form[:9])
+                            await writer.drain()
+                            self.assertEqual(fixture.counts(), (0, 1))
+                            fixture.release_stop(1, outcome)
+                            await fixture.wait_view(f'data-state="{next_state}"')
+                            writer.write(form[9:])
+                            await writer.drain()
+                            response = await reader.read()
+                        self.assertTrue(response.startswith(b"HTTP/1.1 303"), response)
+                        self.assertIn(b"Location: /photos\r\n", response)
+                        self.assertNotIn("sleepi wake ", fixture.logs())
+                        self.assertIn(
+                            f'data-state="{next_state}"', (await fixture.read())[1]
+                        )
+                        self.assertEqual(fixture.counts(), (0, 1))
+
+                        self.assertEqual(
+                            await fixture.submit(seconds=41), (303, ORIGINAL)
+                        )
+                        self.assertEqual(await fixture.wait_view(APP), (200, APP))
+                        self.assertEqual(fixture.counts(), (1, 1))
+                    finally:
+                        writer.close()
+                        await writer.wait_closed()
 
     async def test_same_url_wake_and_sleep_after_activity_at_minute_55(self):
         async with sleep_fixture(initially_ready=False) as fixture:

@@ -101,12 +101,16 @@ includes the service ID, poll number, observations and decision reasons.
 
 The original URL shows a refreshing 503 status page while the stop command
 runs. After a successful stop, the sleeping page offers the configured wake
-duration. A wake submission during teardown leaves the transition in place.
+duration. A wake submission received during teardown leaves the transition
+in place even if its form body arrives after stop finishes. After teardown,
+send a new wake submission to start the service.
 
 With the default request veto, an admitted upload, HTTP response or pending
 WebSocket handshake defers stop while it is outstanding. A later poll can
 stop once the transfer ends. Established WebSockets carry text, binary and
-control messages in both directions and leave the HTTP veto clear. Use an
+control messages in both directions and leave the HTTP veto clear. The 101
+response carries upstream end-to-end headers, including repeated cookies.
+Sleepi handles WebSocket negotiation separately on each connection. Use an
 idle probe that measures meaningful socket activity when it should keep the
 service awake. Setting `idle.veto_inflight_requests` to `false` allows stop
 while HTTP transfers are in progress.
@@ -119,7 +123,8 @@ between evaluations, including after a slow probe or stop attempt.
 
 ## Check output
 
-`sleepi --check` prints one JSON object per service, in file order. The
+`sleepi --check` fetches live status as it reaches each service and prints
+one JSON object per service, in file order. The
 report includes the service ID, the measured `idle_seconds`, the resolved
 `idle_after_seconds` and `min_awake_seconds`, the runtime
 `remaining_min_awake_seconds`, the configured `veto_inflight_requests` and

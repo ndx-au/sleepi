@@ -237,6 +237,49 @@ class TransferVetoCLI(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(received[-1], (WSMsgType.CLOSE, 4001))
             await self.finish_stop(fixture)
 
+    async def test_successful_upgrade_preserves_repeated_end_to_end_headers(self):
+        cookies = ["sid=fixture; Path=/", "route=fixture; Path=/"]
+        markers = ["first", "second"]
+        upstream_accept = []
+
+        async def upstream(request):
+            socket = web.WebSocketResponse(protocols=("fixture.v1",))
+            for value in cookies:
+                socket.headers.add("Set-Cookie", value)
+            for value in markers:
+                socket.headers.add("X-Upstream-Handshake", value)
+            socket.headers["Keep-Alive"] = "timeout=5"
+            socket.headers["Sec-WebSocket-Version"] = "13"
+            socket.headers["Sec-WebSocket-Extensions"] = "permessage-deflate"
+            await socket.prepare(request)
+            upstream_accept.append(socket.headers["Sec-WebSocket-Accept"])
+            async for message in socket:
+                await socket.send_str("echo:" + message.data)
+            return socket
+
+        async with (
+            sleep_fixture(handler=upstream) as fixture,
+            fixture.session.ws_connect(
+                fixture.origin + "/fixture/socket", protocols=("fixture.v1",)
+            ) as socket,
+        ):
+            await socket.send_str("handshake")
+            self.assertEqual(
+                await socket.receive_str(timeout=WATCHDOG), "echo:handshake"
+            )
+            headers = socket._response.headers
+            self.assertEqual(headers.getall("Set-Cookie", []), cookies)
+            self.assertEqual(headers.getall("X-Upstream-Handshake", []), markers)
+            self.assertEqual(headers.getall("Sec-WebSocket-Protocol"), ["fixture.v1"])
+            self.assertEqual(len(headers.getall("Sec-WebSocket-Accept")), 1)
+            self.assertNotEqual(headers["Sec-WebSocket-Accept"], upstream_accept[0])
+            for field in (
+                "Keep-Alive",
+                "Sec-WebSocket-Version",
+                "Sec-WebSocket-Extensions",
+            ):
+                self.assertNotIn(field, headers)
+
     async def test_pending_upgrade_veto_and_rejected_response(self):
         entered, release = asyncio.Event(), asyncio.Event()
         paths = []

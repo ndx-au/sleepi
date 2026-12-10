@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from contextvars import ContextVar
 from string import printable
 from urllib.parse import quote, urlsplit
 
@@ -35,6 +36,16 @@ HOP_HEADERS = {
     "transfer-encoding",
     "upgrade",
 }
+WEBSOCKET_NEGOTIATION_HEADERS = {
+    "sec-websocket-accept",
+    "sec-websocket-key",
+    "sec-websocket-version",
+    "sec-websocket-protocol",
+    "sec-websocket-extensions",
+}
+_handshake_headers: ContextVar[CIMultiDict[str] | None] = ContextVar(
+    "handshake_headers", default=None
+)
 
 
 class UpstreamUnreachable(Exception):
@@ -91,6 +102,14 @@ async def websocket_handshake(request, send):
         # Take ownership of this response before ws_connect can follow a
         # redirect or discard the HTTP response from a rejected upgrade.
         raise UpgradeRejected(response)
+    headers = _handshake_headers.get()
+    if headers is not None:
+        headers.extend(
+            end_to_end_headers(
+                response.headers,
+                exclude=WEBSOCKET_NEGOTIATION_HEADERS | {"content-length"},
+            )
+        )
     return response
 
 
@@ -236,17 +255,13 @@ class HttpProxy:
             return web.Response(status=400, text="Invalid WebSocket upgrade.\n")
         headers = end_to_end_headers(
             request.headers,
-            exclude={
-                "expect",
-                "host",
-                "content-length",
-                "sec-websocket-accept",
-                "sec-websocket-key",
-                "sec-websocket-version",
-                "sec-websocket-protocol",
-                "sec-websocket-extensions",
-            },
+            exclude=WEBSOCKET_NEGOTIATION_HEADERS
+            | {"expect", "host", "content-length"},
         )
+        response_headers = CIMultiDict()
+        # The middleware sees the HTTP response before ws_connect hands us
+        # the WebSocket. Scope its header collector to this handshake's task.
+        token = _handshake_headers.set(response_headers)
         try:
             async with self.client.ws_connect(
                 self._target(request, headers),
@@ -263,6 +278,7 @@ class HttpProxy:
                     compress=False,
                     timeout=2,
                 )
+                downstream.headers.extend(response_headers)
                 await downstream.prepare(request)
                 release_http()
                 await relay_websocket(downstream, upstream)
@@ -274,6 +290,8 @@ class HttpProxy:
             return web.Response(
                 status=502, text="Invalid upstream WebSocket upgrade.\n"
             )
+        finally:
+            _handshake_headers.reset(token)
 
     async def _write_http(self, request, upstream):
         response = web.StreamResponse(
