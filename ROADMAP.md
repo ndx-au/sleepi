@@ -79,9 +79,9 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 
 ## P04 · Measure the tradeoff on Frodo
 
-**M1 entry remains unmet.** Clearance requires the independent exit reviews for [P01](https://github.com/ndx-au/sleepi/issues/9), [P02](https://github.com/ndx-au/sleepi/issues/14) and [P03](https://github.com/ndx-au/sleepi/issues/18). Arrange operator access, book an actual Frodo reboot window, test the route back to direct Immich access and provide a second service for the isolation check.
+**M1 is qualified.** The independent exit reviews cleared [P01](https://github.com/ndx-au/sleepi/issues/9), [P02](https://github.com/ndx-au/sleepi/issues/14) and [P03](https://github.com/ndx-au/sleepi/issues/18). For live qualification, arrange operator access, book an actual Frodo reboot window, test the route back to direct Immich access and provide a second service for the isolation check.
 
-Authorized tests on disposable Immich v3.4.2 on Frodo may proceed provisionally when the technical prerequisites for each test are available. Record the tested revision, fixture scope and outstanding entry requirements. Keep live qualification open pending M1 and the operator's deployment, actual Frodo reboot, real unattended mobile-client test and keep/tune/revert decision. The P03 VM supplies generic supervised reboot evidence.
+Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture outcomes in S01–S03. Record the tested revision, fixture scope and outstanding entry requirements. Keep live qualification open pending the operator's deployment, actual Frodo reboot, real unattended mobile-client test and keep/tune/revert decision. The P03 VM supplies generic supervised reboot evidence.
 
 - Begin with read-only checks during an actual upload, background processing and a quiet interval. Record which activity signal distinguished each case. Enable teardown only after the observations agree with the workload.
 - Run the default 30-minute idle policy. Verify upload completion, background-job completion, uninterrupted access to the second service, a sleeping placeholder on an unattended phone request and a successful manual wake. Exercise all three reboot policies on Frodo.
