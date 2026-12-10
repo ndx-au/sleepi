@@ -20,7 +20,13 @@ def _listener(listen):
     host = match[1].strip("[]")
     if host != "localhost":
         address = ipaddress.ip_address(host)
-        private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+        private = (
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "100.64.0.0/10",
+            "fc00::/7",
+        )
         if not (
             address.is_loopback
             or any(address in ipaddress.ip_network(n) for n in private)
