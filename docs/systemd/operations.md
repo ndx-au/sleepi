@@ -123,7 +123,7 @@ Its default address is `127.0.0.1:8765`. To use a desktop browser, forward that 
 ssh -N -L 8765:127.0.0.1:8765 operator@daemon-host
 ```
 
-Open `http://127.0.0.1:8765/` on the desktop. If you select an explicit private listener with `--listen`, restrict network access to operators who can wake the configured services. Starting the daemon alone opens only the configured visitor front doors.
+Open `http://127.0.0.1:8765/` on the desktop. The dashboard checks the browser host and port against its listener, so keep the same address and port when forwarding. The dashboard has no login. If you select an explicit private listener with `--listen`, restrict network access to operators who can wake the configured services. Starting the daemon alone opens only the configured visitor front doors.
 
 Both overviews list the services in the selected configuration. They read the current lifecycle, reason, and remaining hold without contacting the applications or running idle probes. Select a sleeping service to request a wake. An accepted wake starts the configured hold when the service is ready. Concurrent wake requests share the first accepted start and duration.
 
