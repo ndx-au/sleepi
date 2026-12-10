@@ -54,7 +54,7 @@ async def send_once(request, send):
 
 class HttpProxy:
     def __init__(self, upstream: str, client: ClientSession):
-        self.upstream = URL(upstream, encoded=True)
+        self.upstream = URL(upstream, encoded=upstream.isascii())
         self.client = client
         self.inflight_requests = 0
 

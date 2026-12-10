@@ -260,6 +260,36 @@ class ProxyCLI(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(b"config error", stderr)
                 self.assertIn(b"missing.json", stderr)
 
+    async def test_configured_unicode_prefix_is_encoded_before_forwarding(self):
+        async def echo(request):
+            return web.Response(text=request.raw_path)
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            async with serve(echo) as upstream, client() as session:
+                service = configured_service(root, "unicode", upstream)
+                service["upstream"] += "/base/é?fixed=été"
+                write_config(root, [service])
+
+                async def fetch():
+                    origin = f"http://{service['listen']}"
+                    try:
+                        url = URL(origin + "/echo/%2f?q=%23", encoded=True)
+                        async with session.get(url) as response:
+                            return (
+                                (response.status, await response.text())
+                                if response.status != 503
+                                else False
+                            )
+                    except ClientError:
+                        return False
+
+                async with daemon(root):
+                    self.assertEqual(
+                        await eventually(fetch),
+                        (200, "/base/%C3%A9/echo/%2f?fixed=%C3%A9t%C3%A9&q=%23"),
+                    )
+
     async def test_upload_first_bytes_arrive_before_client_eof(self):
         async with self.fixture() as (_, _, session, a, _, a_url, b_url):
             release = asyncio.Event()
