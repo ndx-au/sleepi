@@ -7,6 +7,7 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 | M0 · Inspect an idle policy | P00 | An operator can evaluate a multi-service configuration from the Python CLI without changing service state. |
 | M1 · Operate a supervised prototype | P01–P03, after M0 | Two local services complete independent sleep/wake cycles, explain their decisions and recover according to policy after reboot. |
 | M2 · Qualify Immich on Frodo | P04, after M1 | A real upload and background job survive the idle policy, a visitor can wake Immich, and comparable host measurements show whether the resources recovered justify the wait. |
+| M3 · Operate managed services from one overview | P05, after M1 | The SSH TUI and optional web dashboard show the same live state and wake only the service the operator selects. |
 
 ## P00 · Preview a shutdown decision
 
@@ -99,6 +100,29 @@ Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture ou
 | [P04-S06](https://github.com/ndx-au/sleepi/issues/24) | An actual unattended mobile-client request on the deployed path leaves Immich asleep | [P04-S04](https://github.com/ndx-au/sleepi/issues/22) |
 | [P04-S07](https://github.com/ndx-au/sleepi/issues/25) | Measured tradeoff and the operator’s recorded keep, tune or revert qualification decision | [P04-S03](https://github.com/ndx-au/sleepi/issues/21), [P04-S05](https://github.com/ndx-au/sleepi/issues/23), [P04-S06](https://github.com/ndx-au/sleepi/issues/24) |
 | [P04-S08](https://github.com/ndx-au/sleepi/issues/26) | Independent phase-exit review of decisive checks, known-bad controls and M2 qualification | [P04-S01](https://github.com/ndx-au/sleepi/issues/19), [P04-S02](https://github.com/ndx-au/sleepi/issues/20), [P04-S03](https://github.com/ndx-au/sleepi/issues/21), [P04-S04](https://github.com/ndx-au/sleepi/issues/22), [P04-S05](https://github.com/ndx-au/sleepi/issues/23), [P04-S06](https://github.com/ndx-au/sleepi/issues/24), [P04-S07](https://github.com/ndx-au/sleepi/issues/25) |
+
+## P05 · Operate managed services from SSH or a browser
+
+**Entry.** M1 cleared its [independent supervised recovery gate](https://github.com/ndx-au/sleepi/issues/18). Use two disposable services on a supervised host. This phase can run alongside P04 because its acceptance depends on daemon behavior and operator interfaces; the household deployment decision remains with M2.
+
+**Outcome.** An operator can use `sleepi tui` over SSH or opt into a central web dashboard. Both list every configured service, explain its current lifecycle state and sleep decision, show the remaining keep-awake time, and offer explicit wake with a per-wake duration. Visitors keep using the original per-service URLs.
+
+**Integrated exit gates**
+
+- With two services in different states, compare both views against daemon observations during sleep, startup, readiness, stopping and failure. Show unknown or stale values explicitly. During loss of daemon contact, a running client reports **daemon unreachable** and disables wake until contact returns.
+- Open and refresh both overviews. Lifecycle counts, saved state and idle eligibility stay unchanged. Merely observing a service must not count as traffic that keeps it awake.
+- Request the same wake concurrently from both views. Exactly one start occurs on the selected service, the effective hold begins at readiness, and the peer continues serving with zero lifecycle actions. Exercise invalid input and a failed start with recovery.
+- With the dashboard disabled by default, existing configurations open no additional network listener. With the dashboard enabled on an operator-selected private access path, its status and controls remain separate from visitor routes. Exercise the installed SSH and browser entry points and document setup, access and diagnosis.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P05-S01](https://github.com/ndx-au/sleepi/issues/27) | Expose a shared live operator view of each configured service | [P03-S04](https://github.com/ndx-au/sleepi/issues/18) |
+| [P05-S02](https://github.com/ndx-au/sleepi/issues/28) | Route explicit operator wakes through the existing lifecycle | [P05-S01](https://github.com/ndx-au/sleepi/issues/27) |
+| [P05-S03](https://github.com/ndx-au/sleepi/issues/29) | Operate services in the installed SSH terminal menu | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28) |
+| [P05-S04](https://github.com/ndx-au/sleepi/issues/30) | Provide an opt-in operator web dashboard | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28) |
+| [P05-S05](https://github.com/ndx-au/sleepi/issues/31) | Independently verify the operator overview milestone | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28), [P05-S03](https://github.com/ndx-au/sleepi/issues/29), [P05-S04](https://github.com/ndx-au/sleepi/issues/30) |
 
 ## Phase entry and evidence
 
