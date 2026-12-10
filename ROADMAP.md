@@ -84,7 +84,7 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture outcomes in S01–S03. Record the tested revision, fixture scope and outstanding entry requirements. Keep live qualification open pending the operator's deployment, actual Frodo reboot, real unattended mobile-client test and keep/tune/revert decision. The P03 VM supplies generic supervised reboot evidence.
 
 - Begin with read-only checks during an actual upload, background processing and a quiet interval. Record which activity signal distinguished each case. Enable teardown only after the observations agree with the workload.
-- Run the default 30-minute idle policy. Verify upload completion, background-job completion, uninterrupted access to the second service, a sleeping placeholder on an unattended phone request and a successful manual wake. Exercise all three reboot policies on Frodo.
+- Confirm the 30-minute idle default and exercise the policy with a short configured interval. The operator selected shorter fixture cycles to verify timing efficiently. Verify upload completion, background-job completion, uninterrupted access to the second service, a sleeping placeholder on an unattended phone request and a successful manual wake. Exercise all three reboot policies on Frodo.
 - Compare available host memory and idle CPU over matched observation windows with Immich awake and asleep. Include Sleepi overhead, record host load and measure click-to-ready latency. Add power readings if a meter is available. Record the measured savings and the operator’s keep, tune or revert decision on the qualification issue. Use this evidence when considering a Rust port.
 
 ### Workslice mappings
@@ -92,7 +92,7 @@ Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture ou
 | Workslice | Outcome and gate coverage | Dependencies |
 | --- | --- | --- |
 | [P04-S01](https://github.com/ndx-au/sleepi/issues/19) | Read-only agreement during actual upload, queue activity and quiet on disposable Immich on Frodo | M1 entry gate above |
-| [P04-S02](https://github.com/ndx-au/sleepi/issues/20) | Literal 30-minute policy, real upload and job completion, passive requests, manual wake and second-service continuity on the fixture | [P04-S01](https://github.com/ndx-au/sleepi/issues/19) |
+| [P04-S02](https://github.com/ndx-au/sleepi/issues/20) | Configured idle and minimum-awake timing, real upload and job completion, passive requests, manual wake and second-service continuity on the fixture | [P04-S01](https://github.com/ndx-au/sleepi/issues/19) |
 | [P04-S03](https://github.com/ndx-au/sleepi/issues/21) | Matched Frodo memory and idle CPU samples, Sleepi overhead, click-to-ready latency and power when available | [P04-S02](https://github.com/ndx-au/sleepi/issues/20) |
 | [P04-S04](https://github.com/ndx-au/sleepi/issues/22) | Read-only deployment preflight, supervised operator deployment and tested direct-access rollback | [P04-S02](https://github.com/ndx-au/sleepi/issues/20) |
 | [P04-S05](https://github.com/ndx-au/sleepi/issues/23) | All three Immich boot policies on Frodo in a booked operator window, including restore from both stable states | [P04-S04](https://github.com/ndx-au/sleepi/issues/22) |
