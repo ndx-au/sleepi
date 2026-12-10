@@ -37,18 +37,18 @@ def run_tui(services: tuple[ServiceConfig, ...]) -> int:
     by_id = {service.id: service for service in services}
     selected = services[0].id
     previous = None
-    confirming = False
+    pending_default = None
     try:
         with asyncio.Runner() as runner:
             while True:
                 rows = runner.run(operator_snapshot(services))
                 row = next(row for row in rows if row["id"] == selected)
                 available = row["can_wake"] and row["state"] != "unreachable"
-                if confirming and not available:
+                if pending_default is not None and not available:
                     print("\nWake unavailable. Confirmation cancelled.")
-                    confirming = False
+                    pending_default = None
                     previous = None
-                if not confirming:
+                if pending_default is None:
                     screen = _screen(rows, selected)
                     if screen != previous:
                         print(screen, flush=True)
@@ -57,8 +57,9 @@ def run_tui(services: tuple[ServiceConfig, ...]) -> int:
                     continue
                 command = input().strip().lower()
                 previous = None
-                if confirming:
-                    confirming = False
+                if pending_default is not None:
+                    default = pending_default
+                    pending_default = None
                     if command == "c":
                         continue
                     if command and not (command.isascii() and command.isdecimal()):
@@ -91,9 +92,8 @@ def run_tui(services: tuple[ServiceConfig, ...]) -> int:
                 if not available:
                     print("Wake unavailable for the selected service.")
                     continue
-                default = row["min_awake_seconds"]
-                print(f"Wake {_text(selected)} for seconds [{default}] "
+                pending_default = row["min_awake_seconds"]
+                print(f"Wake {_text(selected)} for seconds [{pending_default}] "
                       "(Enter confirms, c cancels): ", end="", flush=True)
-                confirming = True
     except (KeyboardInterrupt, EOFError):
         return 0

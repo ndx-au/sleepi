@@ -1,11 +1,11 @@
 import os
-from pathlib import Path
 import select
 import subprocess
 import sys
 import time
 import unittest
 from contextlib import contextmanager
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 if os.name == "posix":
@@ -78,7 +78,12 @@ class TerminalTest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             state = root / "state"
-            state.write_text("asleep")
+            def set_state(value):
+                updated = root / "next-state"
+                updated.write_text(value)
+                updated.replace(state)
+
+            set_state("asleep")
             wake = root / "wake"
             env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
             with terminal([sys.executable, "-c", FIXTURE], cwd=root, env=env) as (term, process):
@@ -95,16 +100,23 @@ class TerminalTest(unittest.TestCase):
                     if reply in ("c", "-5"):
                         self.assertFalse(wake.exists())
                 self.assertEqual(wake.read_text(), "B 0\nB 32\n")
-                state.write_text("unreachable")
+                term.enter("w")
+                term.read(CONFIRM)
+                set_state("unreachable")
                 # Idle terminals must observe loss without an operator keystroke.
                 screen = term.read()
+                self.assertIn("Confirmation cancelled", screen)
                 self.assertIn("> 2. B | daemon unreachable", screen)
                 self.assertIn("wake unavailable", screen)
                 term.enter("w")
                 self.assertIn("Wake unavailable", term.read())
-                state.write_text("asleep")
+                set_state("asleep")
                 term.enter("r")
                 self.assertIn("> 2. B | asleep", term.read())
+                term.enter("w")
+                term.read(CONFIRM)
+                term.enter("")
+                term.read()
                 term.enter("q")
                 self.assertEqual(process.wait(5), 0)
-                self.assertEqual(wake.read_text(), "B 0\nB 32\n")
+                self.assertEqual(wake.read_text(), "B 0\nB 32\nB 32\n")
