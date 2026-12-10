@@ -95,6 +95,15 @@ async def exercise(root):
             )
             stack.push_async_callback(browser.close)
             page = await browser.new_page(viewport={"width": 375, "height": 750})
+
+            def records():
+                return {
+                    p.name: p.read_bytes()
+                    for p in (root / "sleepi.json.state").glob("*.json")
+                }
+
+            before = records()
+            assert len(before) == 2
             await page.goto(url)
             a, b = [
                 page.get_by_role("article").filter(
@@ -126,6 +135,17 @@ async def exercise(root):
             await page.unroute("**/api/status?*", replay)
             await expect(wake).to_be_enabled()
 
+            await a.get_by_role("spinbutton").fill("-1")
+            await wake.click()
+            assert not await a.get_by_role("spinbutton").evaluate(
+                "el => el.validity.valid"
+            )
+            assert not any(
+                action_count(root, s["id"], action)
+                for s in services
+                for action in ("start", "stop")
+            )
+            assert records() == before
             await a.get_by_role("spinbutton").fill("90")
             await wake.click()
             await expect(a.get_by_text("ready", exact=True)).to_be_visible()
@@ -142,6 +162,8 @@ async def exercise(root):
             assert action_count(root, "beta") == 1
             supervisor.terminate()
             await supervisor.wait()
+            await expect(b.locator("dd").first).to_have_text("daemon unreachable")
+            await expect(b.get_by_role("button")).to_be_disabled()
             await expect(a.get_by_role("button")).to_be_disabled()
             await expect(a.locator("dd").first).to_have_text("daemon unreachable")
             await stack.enter_async_context(daemon(root))
