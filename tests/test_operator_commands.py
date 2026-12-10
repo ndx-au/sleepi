@@ -24,6 +24,7 @@ class OperatorCommands(unittest.TestCase):
                 with self.subTest(args=args):
                     result = subprocess.run(
                         [CLI, *args],
+                        check=False,
                         cwd=empty,
                         capture_output=True,
                         text=True,
