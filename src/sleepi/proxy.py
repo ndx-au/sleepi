@@ -142,6 +142,13 @@ class HttpProxy:
         self.upstream = _configured_upstream(upstream)
         self.client = client
         self.inflight_requests = 0
+        self.veto_revision = 0
+
+    def _change_inflight(self, delta: int) -> None:
+        active = self.inflight_requests > 0
+        self.inflight_requests += delta
+        if active != (self.inflight_requests > 0):
+            self.veto_revision += 1
 
     def _target(self, request: web.Request, headers) -> URL:
         # Join raw components without treating the visitor path as a relative URL.
@@ -176,13 +183,13 @@ class HttpProxy:
         if not request.rel_url.raw_path.startswith("/"):
             return web.Response(status=400, text="An HTTP path is required.\n")
 
-        self.inflight_requests += 1
+        self._change_inflight(1)
         counted = True
 
         def release_http():
             nonlocal counted
             if counted:
-                self.inflight_requests -= 1
+                self._change_inflight(-1)
                 counted = False
 
         try:

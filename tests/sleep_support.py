@@ -88,6 +88,7 @@ class SleepFixture:
         self.app_stack = AsyncExitStack()
         self.polls = asyncio.Queue()
         self.poll_calls = 0
+        self.idle_override = None
         self.health_calls = 0
         self.allow_readiness = asyncio.Event()
         self.allow_readiness.set()
@@ -108,12 +109,14 @@ class SleepFixture:
 
     async def idle(self, request):
         self.poll_calls += 1
+        if self.idle_override is not None:
+            return self.idle_override()
         result = asyncio.get_running_loop().create_future()
         self.polls.put_nowait(result)
         return await result
 
-    async def next_poll(self):
-        return await asyncio.wait_for(self.polls.get(), WATCHDOG)
+    async def next_poll(self, timeout=WATCHDOG):
+        return await asyncio.wait_for(self.polls.get(), timeout)
 
     async def start_upstream(self):
         await self.app_stack.enter_async_context(
@@ -246,6 +249,7 @@ async def sleep_fixture(
     veto=None,
     poll_seconds=1,
     peer_poll_seconds=1,
+    peer_veto=None,
 ):
     with TemporaryDirectory() as folder:
         root = Path(folder)
@@ -276,13 +280,18 @@ async def sleep_fixture(
                     "B",
                     handler=peer_handler,
                     poll_seconds=peer_poll_seconds,
+                    veto=peer_veto,
                 )
                 services.append(peer_service)
                 if peer_first:
                     services.reverse()
             write_config(root, services)
-            env = {**os.environ, "PYTHONPATH": str(root)}
-            async with daemon(root, env=env) as process:
+            fixture.env = {
+                **os.environ,
+                "PYTHONPATH": str(root),
+                "XDG_RUNTIME_DIR": str(root),
+            }
+            async with daemon(root, env=fixture.env) as process:
                 fixture.process = process
                 await fixture.wait_view(
                     APP if initially_ready else 'data-state="asleep"'

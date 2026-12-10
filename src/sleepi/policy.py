@@ -11,6 +11,7 @@ class ShutdownObservations:
     idle_seconds: int | None
     remaining_min_awake_seconds: float | None = None
     request_veto_active: bool | None = None
+    request_veto_revision: int | None = None
 
 
 @dataclass(frozen=True)

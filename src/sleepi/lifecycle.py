@@ -66,11 +66,13 @@ class ServiceLifecycle:
         config: ServiceConfig,
         client: ClientSession,
         *,
+        daemon_instance: str,
         clock_ns: Callable[[], int] = monotonic_ns,
     ):
         self.config = config
         self.client = client
         self.clock_ns = clock_ns
+        self.daemon_instance = daemon_instance
         self.state: Literal[
             "checking",
             "asleep",
@@ -87,6 +89,7 @@ class ServiceLifecycle:
         self.last_idle_poll: IdlePoll | None = None
         self._attempt_number = 0
         self._poll_number = 0
+        self._next_idle_poll_ns = 0
         self._transition: asyncio.Task[None] | None = None
         self._idle_worker: asyncio.Task[None] | None = None
         self._closing = False
@@ -165,9 +168,11 @@ class ServiceLifecycle:
         self, observations: Callable[[int | None], ShutdownObservations]
     ) -> None:
         interval = min(self.config.idle.poll_seconds, sys.float_info.max)
+        interval_ns = self.config.idle.poll_seconds * NS_PER_SECOND
         while not self._closing:
             # Wait one interval after work ends. Slow probes and stops never
             # accumulate ticks that could authorize a later transition.
+            self._next_idle_poll_ns = monotonic_ns() + interval_ns
             await asyncio.sleep(interval)
             if not self._closing and self.state == "ready":
                 await self._evaluate_idle(observations)
@@ -200,35 +205,58 @@ class ServiceLifecycle:
             self._poll_number, generation, self.clock_ns(), observed, error, decision
         )
         self.last_idle_poll = poll
-        self._log_poll(poll)
+        LOGGER.log(
+            logging.WARNING if poll.probe_error else logging.INFO,
+            "sleepi idle %s",
+            json.dumps(self._poll_report(poll)),
+        )
         if decision.outcome == "eligible":
             self.state = "stopping"
             self.last_idle_poll = None
             await self._stop()
 
-    def _log_poll(self, poll: IdlePoll) -> None:
-        LOGGER.log(
-            logging.WARNING if poll.probe_error else logging.INFO,
-            "sleepi idle %s",
-            json.dumps(
-                {
-                    "service": self.config.id,
-                    "poll": poll.number,
-                    "ready_generation": poll.ready_generation,
-                    "evaluated_ns": poll.evaluated_ns,
-                    "idle_seconds": poll.observations.idle_seconds,
-                    "idle_after_seconds": self.config.idle.after_seconds,
-                    "remaining_min_awake_seconds": (
-                        poll.observations.remaining_min_awake_seconds
-                    ),
-                    "veto_inflight_requests": self.config.idle.veto_inflight_requests,
-                    "request_veto_active": poll.observations.request_veto_active,
-                    "probe_error": poll.probe_error,
-                    "decision": poll.decision.outcome,
-                    "decision_reasons": poll.decision.reasons,
-                }
-            ),
-        )
+    def current_poll(self, veto_revision: int) -> tuple[dict, int] | None:
+        poll = self.last_idle_poll
+        now = monotonic_ns()
+        if (
+            poll is None
+            or self.state != "ready"
+            or poll.ready_generation != self.ready_generation
+            or now >= self._next_idle_poll_ns
+            or (
+                self.config.idle.veto_inflight_requests
+                and poll.observations.request_veto_revision != veto_revision
+            )
+        ):
+            return None
+
+        expires_ns = min(self._next_idle_poll_ns, 2**63 - 1)
+        if poll.observations.remaining_min_awake_seconds:
+            wake_deadline = self.wake_attempt.deadline_ns if self.wake_attempt else None
+            if wake_deadline is None:
+                return None
+            awake_ns = wake_deadline - self.clock_ns()
+            if awake_ns <= 0:
+                return None
+            expires_ns = min(expires_ns, now + awake_ns)
+        return self._poll_report(poll), expires_ns
+
+    def _poll_report(self, poll: IdlePoll) -> dict:
+        return {
+            "service": self.config.id,
+            "daemon_instance": self.daemon_instance,
+            "poll": poll.number,
+            "ready_generation": poll.ready_generation,
+            "evaluated_ns": poll.evaluated_ns,
+            "idle_seconds": poll.observations.idle_seconds,
+            "idle_after_seconds": self.config.idle.after_seconds,
+            "remaining_min_awake_seconds": poll.observations.remaining_min_awake_seconds,
+            "veto_inflight_requests": self.config.idle.veto_inflight_requests,
+            "request_veto_active": poll.observations.request_veto_active,
+            "probe_error": poll.probe_error,
+            "decision": poll.decision.outcome,
+            "decision_reasons": poll.decision.reasons,
+        }
 
     async def _stop(self) -> None:
         try:

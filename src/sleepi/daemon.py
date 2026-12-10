@@ -5,6 +5,7 @@ import os
 import signal
 from contextlib import AsyncExitStack
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
 
@@ -12,12 +13,17 @@ from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
 from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
+from .status import serve_status
 from .wake_page import WAKE_PATH, return_path, wake_page
 
 
 class FrontDoor:
-    def __init__(self, config: ServiceConfig, client: ClientSession):
-        self.lifecycle = ServiceLifecycle(config, client)
+    def __init__(
+        self, config: ServiceConfig, client: ClientSession, daemon_instance: str
+    ):
+        self.lifecycle = ServiceLifecycle(
+            config, client, daemon_instance=daemon_instance
+        )
         self.proxy = HttpProxy(config.upstream, client)
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
@@ -69,12 +75,17 @@ class FrontDoor:
             idle_seconds,
             remaining_min_awake_seconds=self.lifecycle.remaining_min_awake_seconds(),
             request_veto_active=self.proxy.inflight_requests > 0,
+            request_veto_revision=self.proxy.veto_revision,
         )
+
+    def current_poll(self) -> tuple[dict, int] | None:
+        return self.lifecycle.current_poll(self.proxy.veto_revision)
 
 
 async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
     async with AsyncExitStack() as stack:
         front_doors = []
+        daemon_instance = uuid4().hex
         for service in services:
             client = await stack.enter_async_context(
                 ClientSession(
@@ -84,7 +95,7 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
                     middlewares=(websocket_handshake,),
                 )
             )
-            front_door = FrontDoor(service, client)
+            front_door = FrontDoor(service, client, daemon_instance)
             front_doors.append(front_door)
             app = web.Application(client_max_size=16 * 1024)
             app.router.add_route("*", "/{path:.*}", front_door.handle)
@@ -99,6 +110,11 @@ async def run_daemon(services: tuple[ServiceConfig, ...]) -> None:
             stack.push_async_callback(runner.cleanup)
             address = urlsplit(f"//{service.listen}")
             await web.TCPSite(runner, address.hostname, address.port).start()
+
+        for front_door in front_doors:
+            await stack.enter_async_context(
+                serve_status(front_door.lifecycle.config, front_door.current_poll)
+            )
 
         async def close_lifecycles() -> None:
             await asyncio.gather(*(door.lifecycle.close() for door in front_doors))

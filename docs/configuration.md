@@ -123,9 +123,18 @@ between evaluations, including after a slow probe or stop attempt.
 report includes the service ID, the measured `idle_seconds`, the resolved
 `idle_after_seconds` and `min_awake_seconds`, the runtime
 `remaining_min_awake_seconds`, the configured `veto_inflight_requests` and
-the runtime `request_veto_active`. P00 reports unavailable runtime values
-as `"unknown"`. With the veto disabled, its observation is
+the runtime `request_veto_active`. Unavailable runtime values appear as
+`"unknown"`. With the veto disabled, its observation is
 `"not_applicable"`.
+
+When the daemon is running on the same host under the same user, check mode
+can read its latest poll over a private Unix socket. Use the same service
+configuration and `XDG_RUNTIME_DIR` (or the default under `/tmp`). A report
+with `observation_source` set to `"live"` includes `daemon_instance`, `poll`,
+`ready_generation` and `evaluated_ns`, which match the daemon's idle log. It
+shows the values captured when the daemon evaluated that poll. A report with
+`observation_source` set to `"offline"` uses a fresh probe and identifies
+unavailable runtime values. Each service can fall back independently.
 
 `decision` is `"defer"` when a known condition prevents shutdown. An idle
 observation of zero always defers. For a positive observation at or above
@@ -136,5 +145,5 @@ defer decision. A successful probe yields a null `probe_error`.
 
 A healthy busy service exits successfully. A configuration or required
 probe error prints a diagnostic to standard error and exits with status 1.
-Check mode reads the config, runs the idle probes and prints results. It
+Check mode reads the config, evaluates each service and prints results. It
 leaves front-door listeners, lifecycle commands and saved state untouched.

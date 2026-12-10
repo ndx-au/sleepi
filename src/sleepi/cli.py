@@ -11,6 +11,7 @@ from .config import ConfigError, ServiceConfig, load_config
 from .daemon import run_daemon
 from .policy import ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
+from .status import read_status
 
 
 def main() -> int:
@@ -42,43 +43,52 @@ def main() -> int:
 
 async def _check(services: tuple[ServiceConfig, ...]) -> int:
     failed = False
-    for service in services:
-        probe_error = None
-        try:
-            idle_seconds = await observe_idle(service.idle)
-        except ProbeError as exc:
+    live_results = await asyncio.gather(*(read_status(service) for service in services))
+    for service, live in zip(services, live_results):
+        if live is None:
+            probe_error = None
+            try:
+                idle_seconds = await observe_idle(service.idle)
+            except ProbeError as exc:
+                idle_seconds = None
+                probe_error = {"kind": exc.kind, "message": str(exc)}
+            observations = ShutdownObservations(idle_seconds)
+            decision = decide_shutdown(service.idle, observations)
+        else:
+            observations = live.observations
+            decision = live.decision
+            probe_error = live.probe_error
+
+        if probe_error is not None:
             failed = True
-            idle_seconds = None
-            probe_error = {"kind": exc.kind, "message": str(exc)}
             print(
-                f"sleepi: service {service.id!r}: probe {exc.kind}: {exc}",
+                f"sleepi: service {service.id!r}: probe "
+                f"{probe_error['kind']}: {probe_error['message']}",
                 file=sys.stderr,
             )
-        observations = ShutdownObservations(idle_seconds)
-        decision = decide_shutdown(service.idle, observations)
         remaining = observations.remaining_min_awake_seconds
         active_veto = observations.request_veto_active
         request_veto = "unknown" if active_veto is None else active_veto
-        print(
-            json.dumps(
-                {
-                    "id": service.id,
-                    "idle_seconds": idle_seconds,
-                    "probe_error": probe_error,
-                    "idle_after_seconds": service.idle.after_seconds,
-                    "min_awake_seconds": service.min_awake_seconds,
-                    "remaining_min_awake_seconds": "unknown"
-                    if remaining is None
-                    else remaining,
-                    "veto_inflight_requests": service.idle.veto_inflight_requests,
-                    "request_veto_active": (
-                        request_veto
-                        if service.idle.veto_inflight_requests
-                        else "not_applicable"
-                    ),
-                    "decision": decision.outcome,
-                    "decision_reasons": decision.reasons,
-                }
-            )
-        )
+        report = {
+            "id": service.id,
+            "idle_seconds": observations.idle_seconds,
+            "probe_error": probe_error,
+            "idle_after_seconds": service.idle.after_seconds,
+            "min_awake_seconds": service.min_awake_seconds,
+            "remaining_min_awake_seconds": "unknown"
+            if remaining is None
+            else remaining,
+            "veto_inflight_requests": service.idle.veto_inflight_requests,
+            "request_veto_active": (
+                request_veto
+                if service.idle.veto_inflight_requests
+                else "not_applicable"
+            ),
+            "decision": decision.outcome,
+            "decision_reasons": decision.reasons,
+            "observation_source": "live" if live is not None else "offline",
+        }
+        if live is not None:
+            report.update(live.identity)
+        print(json.dumps(report))
     return int(failed)
