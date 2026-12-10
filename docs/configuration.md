@@ -49,3 +49,10 @@ command from that working directory.
 
 The CLI validates the entire file before checking any service. P00 validates
 the lifecycle and readiness settings for use in later phases.
+
+An idle command runs its argument array directly in the working directory. An
+HTTP idle probe sends one GET to the configured URL and requires a 2xx
+response. Both have the configured deadline and expect a JSON object with a
+nonnegative integer `idle_seconds` on standard output or in the HTTP body.
+A result of zero means activity now. The command and endpoint should be
+read-only.
