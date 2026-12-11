@@ -60,7 +60,7 @@ Run these steps as an administrator. They move one service off the user daemon a
    sudo find /etc/sleepi/svc -type f -name '*.sh' -exec chmod 0750 {} +
    ```
 
-   Writable daemon state stays at the existing directory `__SLEEPI_HOME__/config.json.state`. Do not point the system daemon at a new empty directory. Do not put that state under `/etc/sleepi`. Give the `sleepi` account write access to the existing directory and make every parent directory traversable by that account.
+   Writable daemon state stays at the existing directory `__SLEEPI_HOME__/config.json.state`. Do not point the system daemon at a new empty directory. Do not put that state under `/etc/sleepi`. Give the `sleepi` account ownership of that existing directory so it can write the records. Make every ancestor traversable by that account. The immediate parent must also be readable: the daemon opens it to sync the directory entry, and execute permission alone fails with `Permission denied`.
 6. Install the systemd unit from `docs/systemd/sleepi.service`. Set `User=sleepi` and set `ExecStart` to `/opt/sleepi/bin/sleepi --config /etc/sleepi/config.json --state-dir` plus the absolute existing state directory. `WorkingDirectory` must be a directory `sleepi` can stat (`/etc/sleepi` is mode 0750 `root:sleepi`). The ready probe runs before the absent probe. When the saved record for this boot is ready, start the rewritten `start.sh` as `sleepi` before enabling the unit, so recovery keeps that record. An absent upstream on the same boot adopts asleep and replaces the record. Then:
 
    ```sh
