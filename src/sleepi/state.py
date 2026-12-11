@@ -11,14 +11,17 @@ from tempfile import NamedTemporaryFile
 from typing import Literal
 from uuid import UUID
 
+from .boot import BootSource
+from .boot import read_boot_id as _read_boot_id
+
 StableState = Literal["ready", "asleep"]
 Transition = Literal["starting", "stopping"]
 _SCHEMA_VERSION = 1
 
 
-def read_boot_id() -> UUID:
-    """Read the Linux kernel identity shared by all invocations on this boot."""
-    return UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip())
+def read_boot_id(source: BootSource | None = None) -> UUID:
+    """Return the current boot UUID. See sleepi.boot.read_boot_id."""
+    return _read_boot_id(source)
 
 
 def _nonnegative_integer(value: object) -> bool:

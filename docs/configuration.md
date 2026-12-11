@@ -156,10 +156,17 @@ upstream. A down or still-starting upstream can leave recovery unavailable
 until an operator verifies the lifecycle state and restarts with a suitable
 probe. Keep both probes bounded and safe to repeat.
 
+The boot identity is one UUID for the current boot. Linux, including a
+WSL 2 distribution, reads `/proc/sys/kernel/random/boot_id`. macOS reads
+`kern.bootsessionuuid`. FreeBSD derives a UUID from `kern.boottime`.
+[Platform boot identity](decisions/0008-read-a-platform-boot-identity.md).
+A missing identity blocks lifecycle commands. The same UUID is the same
+boot. `on_boot` runs only when the UUID changes.
+
 | History | Startup behavior |
 | --- | --- |
-| Same Linux boot | Adopt observed readiness or absence and keep the original deadline of a recovered ready wake. An interrupted manual wake starts its pending hold when readiness is first confirmed. |
-| Changed Linux boot | Apply `on_boot` from confirmed observations. `awake` starts a confirmed-absent app. `asleep` stops a confirmed-ready app. `restore` targets the prior confirmed stable state, or adopts live state when there is no confirmed history. The prior boot's wake hold expires with that boot. |
+| Same boot identity | Adopt observed readiness or absence and keep the original deadline of a recovered ready wake. An interrupted manual wake starts its pending hold when readiness is first confirmed. |
+| Changed boot identity | Apply `on_boot` from confirmed observations. `awake` starts a confirmed-absent app. `asleep` stops a confirmed-ready app. `restore` targets the prior confirmed stable state, or adopts live state when there is no confirmed history. The prior boot's wake hold expires with that boot. |
 | Missing record | Log missing history. `restore` adopts the confirmed live state. Explicit `awake` and `asleep` can converge using the same observation rules as a changed boot. |
 | Invalid or unreadable record, or missing boot identity | Log the problem for that service. Retain the record and proxy a confirmed-ready upstream. Lifecycle commands stay disabled until the operator corrects the issue and restarts. |
 | Ambiguous observation after the recovery window | Show unavailable, retain the previous record and require operator diagnosis. |

@@ -116,7 +116,7 @@ class ServiceLifecycle:
         elif saved.kind != "missing":
             self._block_lifecycle(f"Saved state is {saved.kind}: {saved.detail}")
         if self.boot_id is None:
-            self._block_lifecycle("Linux boot identity is unavailable.")
+            self._block_lifecycle("Boot identity is unavailable.")
 
         observed: UpstreamObservation = "unknown"
         try:
