@@ -155,7 +155,7 @@ Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture ou
 
 ## P07 · Qualify Sleepi on Unix-like hosts
 
-**Entry.** P06 passes its installed Linux setup and user-to-system migration gates.
+**Entry.** P06 passes its installed Linux setup and user-to-system migration gates. That entry is met: [P06-S07](https://github.com/ndx-au/sleepi/issues/38) is closed as completed. The open P04 Frodo trial does not block this phase.
 
 **Outcome.** Qualify the installer and runtime on Linux, macOS, BSD and Linux under WSL. Begin with FreeBSD for BSD and WSL 2 for WSL. Publish the tested OS and Python versions, filesystem requirements and platform-specific supervisor instructions. The current daemon reads a Linux boot ID, so qualification includes the state and recovery work needed for the other platforms.
 
@@ -164,6 +164,24 @@ Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture ou
 - On each target, run the user installer on a clean account and exercise the documented bundled test service. Verify `--check`, a full sleep/wake cycle, the SSH TUI and the loopback dashboard against the installed daemon and default layout. Exercise the missing-PATH case. Check that an unsupported platform gets a clear installer diagnostic before files are written.
 - On the target's local filesystem, verify that daemon and client processes can share status over private Unix sockets, concurrent state writers are excluded, and saved records survive a restart. Test daemon restart on the same boot and the `awake`, `asleep` and `restore` policies across a real host or WSL restart. Record the startup mode and restart boundary used for each platform.
 - Verify the move to system scope for each documented supervisor using the absolute config path and runtime identity. Have an independent reviewer rerun decisive installed checks and include controls for a boot ID reused across reboots and an unreachable local status socket.
+
+The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 2 stay in their own slices until those hosts exist.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P07-S01](https://github.com/ndx-au/sleepi/issues/39) | Portable boot identity, fixture tests, and the decision record for non-Linux recovery | [P06-S07](https://github.com/ndx-au/sleepi/issues/38) |
+| [P07-S02](https://github.com/ndx-au/sleepi/issues/40) | Unsupported-platform installer diagnostic with no files written | [P06-S07](https://github.com/ndx-au/sleepi/issues/38) |
+| [P07-S03](https://github.com/ndx-au/sleepi/issues/41) | Debian user installer, bundled test, `--check`, sleep/wake, SSH TUI, loopback dashboard, and missing PATH | [P07-S02](https://github.com/ndx-au/sleepi/issues/40) |
+| [P07-S04](https://github.com/ndx-au/sleepi/issues/42) | Debian Unix sockets, state locking, saved records, and same-boot restart | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S03](https://github.com/ndx-au/sleepi/issues/41) |
+| [P07-S05](https://github.com/ndx-au/sleepi/issues/45) | Debian `awake`, `asleep`, and `restore` across a real restart boundary | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S04](https://github.com/ndx-au/sleepi/issues/42), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
+| [P07-S06](https://github.com/ndx-au/sleepi/issues/43) | Debian systemd system-scope handoff with the absolute config path and runtime identity | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S03](https://github.com/ndx-au/sleepi/issues/41) |
+| [P07-S07](https://github.com/ndx-au/sleepi/issues/44) | Publish tested OS, Python, filesystem, and supervisor facts from in-repo evidence | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S03](https://github.com/ndx-au/sleepi/issues/41), [P07-S04](https://github.com/ndx-au/sleepi/issues/42), [P07-S06](https://github.com/ndx-au/sleepi/issues/43) |
+| [P07-S08](https://github.com/ndx-au/sleepi/issues/46) | Live macOS qualification of the installed gates and system-scope handoff | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
+| [P07-S09](https://github.com/ndx-au/sleepi/issues/47) | Live FreeBSD qualification, the first BSD target | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
+| [P07-S10](https://github.com/ndx-au/sleepi/issues/48) | Live WSL 2 qualification, the first WSL target | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
+| [P07-S11](https://github.com/ndx-au/sleepi/issues/49) | Independent phase-exit review, including a reused boot ID and an unreachable status socket | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S03](https://github.com/ndx-au/sleepi/issues/41), [P07-S04](https://github.com/ndx-au/sleepi/issues/42), [P07-S05](https://github.com/ndx-au/sleepi/issues/45), [P07-S06](https://github.com/ndx-au/sleepi/issues/43), [P07-S07](https://github.com/ndx-au/sleepi/issues/44), [P07-S08](https://github.com/ndx-au/sleepi/issues/46), [P07-S09](https://github.com/ndx-au/sleepi/issues/47), [P07-S10](https://github.com/ndx-au/sleepi/issues/48) |
 
 ## Phase entry and evidence
 
