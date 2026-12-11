@@ -58,3 +58,7 @@ Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with le
 ## Sleepi project scope
 
 Use PRD.md for the Python prototype contract and the Frodo field trial. Runtime commands in the README describe planned behavior.
+
+## Set up a service
+
+The setup guide is [docs/setup.md](docs/setup.md). Open that file when adding a service. It is the only pointer required.
