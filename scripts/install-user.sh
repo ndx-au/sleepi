@@ -2,6 +2,70 @@
 # Install Sleepi for the current user. No elevated privileges are required.
 set -eu
 
+# SLEEPI_PLATFORM, SLEEPI_WSL, and SLEEPI_INSTALL_STOP_AFTER_PLATFORM_CHECK
+# are test seams. Production detection uses uname and the WSL markers below.
+# The platform decision runs before any installer path is created.
+detect_platform() {
+  if [ -n "${SLEEPI_PLATFORM-}" ]; then
+    raw=$SLEEPI_PLATFORM
+  else
+    raw=$(uname -s)
+  fi
+  key=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')
+  wsl=0
+  case $key in
+    linux|windows|windows_nt|mingw*|msys*|cygwin*)
+      if [ "${SLEEPI_WSL-}" = 1 ] || [ -n "${WSL_DISTRO_NAME-}" ] || [ -n "${WSL_INTEROP-}" ]; then
+        wsl=1
+      elif [ -r /proc/version ] && grep -qi microsoft /proc/version; then
+        wsl=1
+      fi
+      ;;
+  esac
+  case $key in
+    linux)
+      if [ "$wsl" -eq 1 ]; then
+        printf '%s\n' wsl
+      else
+        printf '%s\n' linux
+      fi
+      ;;
+    darwin|macos)
+      printf '%s\n' macos
+      ;;
+    freebsd)
+      printf '%s\n' freebsd
+      ;;
+    wsl|wsl2)
+      printf '%s\n' wsl
+      ;;
+    windows|windows_nt|mingw*|msys*|cygwin*)
+      if [ "$wsl" -eq 1 ]; then
+        printf '%s\n' wsl
+      else
+        printf '%s\n' "$raw"
+      fi
+      ;;
+    *)
+      printf '%s\n' "$raw"
+      ;;
+  esac
+}
+
+platform=$(detect_platform)
+case $platform in
+  linux|macos|freebsd|wsl) ;;
+  *)
+    echo "sleepi: platform '$platform' is not supported; the install did not proceed" >&2
+    exit 1
+    ;;
+esac
+
+if [ "${SLEEPI_INSTALL_STOP_AFTER_PLATFORM_CHECK-}" = 1 ]; then
+  echo "sleepi: platform $platform accepted; stopped before writing files"
+  exit 0
+fi
+
 if [ "$(id -u)" -eq 0 ]; then
   echo "sleepi: refusing to run as root; run this installer as the user who will launch Sleepi" >&2
   exit 1
