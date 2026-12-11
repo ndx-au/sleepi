@@ -1,14 +1,48 @@
 # Sleepi product requirements
 
-Sleepi lets developers and home-lab operators keep occasionally useful HTTP services installed on a resource-constrained host. Frodo, a mini PC serving Immich to three people for a few minutes per month, is the first field trial. Recovering resources for other workloads matters more to this household than immediate availability. A manual wake and a wait of several minutes are acceptable.
+Sleepi lets developers and home-lab operators reclaim resources from occasionally used HTTP services until someone needs them again. An operator or local agent adapts each service's existing lifecycle and activity signals to Sleepi's command and HTTP interfaces.
 
 ## Operator and visitor experience
 
-- A persistent Python process starts across host reboots. It loads the file named by `--config`, or `./sleepi.json` in the working directory when the flag is omitted. One file can describe several independently managed services. A Rust port can be considered after field experience.
+- A supervisor can start the persistent Python process across host reboots. One configuration file can describe several independently managed services. P06 defines the user and system configuration layout below. A Rust port can be considered after field experience.
 - Sleepi owns each service’s front door throughout the sleep/wake cycle and forwards traffic to a separately bound upstream while ready.
-- The operator, often working with an AI agent during setup, identifies evidence of meaningful activity and encodes it as a command or HTTP probe. A command might inspect timestamps through Docker. An application might expose its last activity and account for background jobs. Each operator decides what counts as use.
+- During setup, the operator or local agent identifies what counts as meaningful activity and encodes it as a command or HTTP probe. An application can expose its last activity and account for background jobs.
 - After the configured idle period, Sleepi may invoke the service’s teardown routine. While asleep, the front door serves a generic page. Visiting it or attempting a phone sync leaves the service asleep. A visitor explicitly clicks the wake control. While startup runs, the page reports progress until the upstream is ready.
 - Each service has a host reboot policy. The operator can start the upstream, restore its previous state, or start with the placeholder.
+
+## Supported platforms
+
+The target is Unix-like hosts. P07 qualifies Linux, macOS, BSD and Linux under WSL. Use FreeBSD and WSL 2 as the first targets for their respective families and publish the specific tested versions. For Windows hosts, run the installer and Sleepi inside the WSL distribution. Document the supervisor and the conditions for automatic startup on each qualified platform.
+
+## Agent-assisted service setup
+
+### Configuration layout
+
+| Install scope | Default config | Service directory |
+| --- | --- | --- |
+| User | `~/.sleepi/config.json` | `~/.sleepi/svc/<service>/` |
+| System | `/etc/sleepi/config.json` | `/etc/sleepi/svc/<service>/` |
+
+The top-level `config.json` contains the service definitions. Each service gets its own directory with the shell scripts it needs and an `AGENTS.md` for setup and maintenance notes. Use a stable directory name that is a single path component. Pass the chosen scripts as absolute paths in the existing command argument arrays. For example, a service might use `start.sh`, `stop.sh` and `idle.sh`. An HTTP endpoint can supply an idle or readiness observation where appropriate.
+
+An explicit `--config PATH` takes precedence in every mode. With no flag, a user invocation uses `~/.sleepi/config.json`. The system launcher and its operator commands select `/etc/sleepi/config.json` with an absolute `--config` argument, including when the service runs under a dedicated unprivileged account. If the selected file is missing, Sleepi reports the full path and exits before running probes or opening listeners. Existing files such as `./sleepi.json` remain usable with an explicit path. Migration instructions preserve service IDs, working paths for legacy commands and the existing state directory.
+
+### User installer and test service
+
+The installation script installs the Python package in an isolated environment for the invoking user and exposes the launcher at `~/.local/bin/sleepi`. It needs no elevated privileges. Report the full launcher path and how to add `~/.local/bin` to `PATH` if the shell cannot find the installed command.
+
+On first install, write `~/.sleepi/AGENTS.md` with the install locations, test instructions and the manual move to system scope. The move covers the system-owned executable, `/etc/sleepi/config.json` and `/etc/sleepi/svc/<service>/`. Update helper paths and permissions, preserve service IDs and durable state, and hand off control from the user daemon to the platform's system supervisor. Include verification and rollback steps. Preserve existing configuration, agent notes and locally edited scripts on rerun.
+
+Bundle a small local HTTP test service in `~/.sleepi/svc/test/` with its lifecycle and probe `.sh` files and `AGENTS.md`. Seed a fresh `~/.sleepi/config.json` with the `test` service bound to loopback. Let the operator start Sleepi explicitly and try the sleeping page, manual wake, readiness, and a return to sleep after a short idle interval. The kit uses Sleepi's Python runtime and ordinary shell tools.
+
+### Setup and handoff
+
+1. Find the setup guide from the project's `AGENTS.md`. For an existing integration, read the service's notes first. Identify the actual service manager, specific unit or project, runtime user, front door, upstream and direct-access recovery path. Choose the narrowest start and stop commands for that service.
+2. Find a signal that distinguishes recent use, in-flight or background work, and quiet. Identify how to observe readiness and confirm that the service and any pending startup have stopped. Document the signal's limits. A failed or inconclusive idle observation defers shutdown.
+3. Write service-specific shell helpers for command-backed actions and probes. Register the helpers and any HTTP probes in `config.json`. As the intended Sleepi account, use `--check` during known work and quiet. Confirm readiness, shutdown and return to direct access in a controlled trial before enabling automatic sleep.
+4. Record the selected manager and target, activity signals, permissions, verification steps and results, and rollback commands in the service's `AGENTS.md`. Keep credentials in the deployment's secret storage. A later agent can use the notes to repeat the checks or update the integration.
+
+System configuration and helpers are administrator-managed and readable or executable as needed by the Sleepi account. Writable daemon state lives separately from those files. The same configuration works for a hand-written integration. After setup, Sleepi runs the configured probes and lifecycle commands on its own.
 
 ## Proposed service block
 
@@ -44,6 +78,8 @@ The SSH terminal menu and optional central web dashboard use a shared live view 
 An overview must not contact the application, extend its awake period or start it while listing or refreshing services. An explicit wake acts on one selected service through the existing serialized lifecycle. Both clients offer the configured duration and accept a per-wake override. The default daemon configuration adds no operator TCP listener. Operator controls and visitor front doors have separate access paths.
 
 ## Frodo trial
+
+Frodo is a resource-constrained mini PC serving Immich to three people for a few minutes per month. This household accepts a manual wake and several minutes of startup in exchange for resources for other workloads.
 
 Before enabling teardown, run check mode during an upload and while idle. Verify that the explanation matches observed activity and that checking leaves service and saved state untouched.
 

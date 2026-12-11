@@ -1,6 +1,6 @@
 # Sleepi roadmap
 
-Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. The first deliverable lets an operator check whether a probe recognizes real work before giving Sleepi control of a service.
+The [product requirements](PRD.md) define the service contract and operator workflows.
 
 | Milestone | Phases | Qualification |
 | --- | --- | --- |
@@ -8,6 +8,7 @@ Plan revision 1 follows the [product requirements](PRD.md) at commit `17f31d6`. 
 | M1 · Operate a supervised prototype | P01–P03, after M0 | Two local services complete independent sleep/wake cycles, explain their decisions and recover according to policy after reboot. |
 | M2 · Qualify Immich on Frodo | P04, after M1 | A real upload and background job survive the idle policy, a visitor can wake Immich, and comparable host measurements show whether the resources recovered justify the wait. |
 | M3 · Operate managed services from one overview | P05, after M1 | The SSH TUI and optional web dashboard show the same live state and wake only the service the operator selects. |
+| M4 · Set up services with a local agent | P06–P07, after M1 and M3 | Install for the current user and run the bundled test service on qualified Unix-like platforms. Set up services under two different managers and hand off from user to system scope using the installed notes. |
 
 ## P00 · Preview a shutdown decision
 
@@ -123,6 +124,46 @@ Authorized tests on disposable Immich v3.4.2 on Frodo can qualify the fixture ou
 | [P05-S03](https://github.com/ndx-au/sleepi/issues/29) | Operate services in the installed SSH terminal menu | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28) |
 | [P05-S04](https://github.com/ndx-au/sleepi/issues/30) | Provide an opt-in operator web dashboard | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28) |
 | [P05-S05](https://github.com/ndx-au/sleepi/issues/31) | Independently verify the operator overview milestone | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P05-S02](https://github.com/ndx-au/sleepi/issues/28), [P05-S03](https://github.com/ndx-au/sleepi/issues/29), [P05-S04](https://github.com/ndx-au/sleepi/issues/30) |
+
+## P06 · Set up services with a local agent
+
+**Entry.** Use the qualified supervised daemon and operator clients from [P03](https://github.com/ndx-au/sleepi/issues/18) and [P05](https://github.com/ndx-au/sleepi/issues/31). Use a disposable Linux environment with two HTTP services under different managers, such as a user systemd unit and a Docker Compose project. P06 can run alongside the P04 Frodo field trial.
+
+**Outcome.** The installation script installs for the current user and puts the launcher at `~/.local/bin/sleepi`. A fresh install can run the bundled `test` service from `~/.sleepi/config.json` and `~/.sleepi/svc/test/`. The installer leaves `~/.sleepi/AGENTS.md` with test instructions and the manual move to system scope. A local agent can use the project's setup guide to discover other services, write their shell helpers and leave an `AGENTS.md` in each service directory for the next session.
+
+**Integrated exit gates**
+
+- Run the release installer as an ordinary user with and without `~/.local/bin` on `PATH`. Verify the installed command, reported full launcher path and PATH instructions, `~/.sleepi/AGENTS.md`, and the files it describes. Rerun with a configured service, customized notes and edited helper scripts. Verify that the installer preserves them.
+- On a fresh install, run the bundled loopback-only `test` service using the default config and the scripts in `~/.sleepi/svc/test/`. Visit the sleeping page, confirm a passive visit leaves it asleep, then wake it, reach readiness and observe an automatic stop after the short test interval. Follow the installed notes to run the check again.
+- From an unrelated working directory, exercise the installed daemon, `--check`, TUI and dashboard with `~/.sleepi/config.json` in user scope and `/etc/sleepi/config.json` under the system launcher. Verify that an explicit `--config` wins and that a missing selected default reports its full path. Include a legacy working-directory file and both scoped configs in the fixture so that a wrong selection is observable.
+- Give a local agent the guide, the service name and the requested scope. For each setup, verify that the agent identifies the correct manager and target and that the scripts run under the intended account. Confirm that the system account can read the system config and run its helpers, while write access to them stays with administrators. Verify that check mode identifies busy, idle and failed-probe observations without changing lifecycle counts or saved state.
+- In disposable trials, hold a service awake during work and on a failed probe. With a fresh idle reading and both timers satisfied, verify exactly one stop. Then wake it deliberately and serve traffic at the same URL after readiness. Repeat for the other service. Verify that each run leaves its peer serving with zero peer lifecycle actions. Use short fixture thresholds.
+- Follow `~/.sleepi/AGENTS.md` to move one service to `/etc/sleepi/config.json` and `/etc/sleepi/svc/<service>/`. Verify the paths, ownership and permissions, handoff to the system supervisor, and retained service ID and saved state. Rehearse the documented rollback. Verify that a legacy `sleepi.json` works with `--config` and retains command behavior and state when migrated. From a fresh context, a second agent can locate the config and script paths, repeat the read-only checks and restore direct access from the service notes.
+- Have an independent reviewer rerun the decisive checks through the installed entry points. Include known-bad controls for overwritten user files on reinstall, the wrong config root, a wrong lifecycle target, and an idle probe that reports an active service as idle.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P06-S01](https://github.com/ndx-au/sleepi/issues/32) | User installer at `~/.local/bin/sleepi`, PATH reporting, and preservation of existing user files on rerun | [P03-S04](https://github.com/ndx-au/sleepi/issues/18), [P05-S05](https://github.com/ndx-au/sleepi/issues/31) |
+| [P06-S02](https://github.com/ndx-au/sleepi/issues/33) | User default, explicit `--config`, system `/etc/sleepi/config.json`, and legacy `sleepi.json` selection | [P06-S01](https://github.com/ndx-au/sleepi/issues/32) |
+| [P06-S03](https://github.com/ndx-au/sleepi/issues/34) | Bundled loopback `test` service under `~/.sleepi/` | [P06-S01](https://github.com/ndx-au/sleepi/issues/32), [P06-S02](https://github.com/ndx-au/sleepi/issues/33) |
+| [P06-S04](https://github.com/ndx-au/sleepi/issues/35) | Local-agent setup for user systemd and Docker Compose, with per-service `AGENTS.md` and system-scope permissions | [P06-S01](https://github.com/ndx-au/sleepi/issues/32), [P06-S02](https://github.com/ndx-au/sleepi/issues/33) |
+| [P06-S05](https://github.com/ndx-au/sleepi/issues/36) | Read-only check, sleep/wake, and peer isolation for both managers | [P06-S04](https://github.com/ndx-au/sleepi/issues/35) |
+| [P06-S06](https://github.com/ndx-au/sleepi/issues/37) | User-to-system handoff, rollback, and legacy config migration | [P06-S01](https://github.com/ndx-au/sleepi/issues/32), [P06-S02](https://github.com/ndx-au/sleepi/issues/33), [P06-S04](https://github.com/ndx-au/sleepi/issues/35), [P06-S05](https://github.com/ndx-au/sleepi/issues/36) |
+| [P06-S07](https://github.com/ndx-au/sleepi/issues/38) | Independent phase-exit review and known-bad controls | [P06-S01](https://github.com/ndx-au/sleepi/issues/32), [P06-S02](https://github.com/ndx-au/sleepi/issues/33), [P06-S03](https://github.com/ndx-au/sleepi/issues/34), [P06-S04](https://github.com/ndx-au/sleepi/issues/35), [P06-S05](https://github.com/ndx-au/sleepi/issues/36), [P06-S06](https://github.com/ndx-au/sleepi/issues/37) |
+
+## P07 · Qualify Sleepi on Unix-like hosts
+
+**Entry.** P06 passes its installed Linux setup and user-to-system migration gates.
+
+**Outcome.** Qualify the installer and runtime on Linux, macOS, BSD and Linux under WSL. Begin with FreeBSD for BSD and WSL 2 for WSL. Publish the tested OS and Python versions, filesystem requirements and platform-specific supervisor instructions. The current daemon reads a Linux boot ID, so qualification includes the state and recovery work needed for the other platforms.
+
+**Integrated exit gates**
+
+- On each target, run the user installer on a clean account and exercise the documented bundled test service. Verify `--check`, a full sleep/wake cycle, the SSH TUI and the loopback dashboard against the installed daemon and default layout. Exercise the missing-PATH case. Check that an unsupported platform gets a clear installer diagnostic before files are written.
+- On the target's local filesystem, verify that daemon and client processes can share status over private Unix sockets, concurrent state writers are excluded, and saved records survive a restart. Test daemon restart on the same boot and the `awake`, `asleep` and `restore` policies across a real host or WSL restart. Record the startup mode and restart boundary used for each platform.
+- Verify the move to system scope for each documented supervisor using the absolute config path and runtime identity. Have an independent reviewer rerun decisive installed checks and include controls for a boot ID reused across reboots and an unreachable local status socket.
 
 ## Phase entry and evidence
 
