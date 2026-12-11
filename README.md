@@ -4,6 +4,22 @@ Frodo is a mini PC that hosts Immich for three people who use it a few minutes a
 
 **Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and automatic sleep, and recovers service state across restarts. [Product requirements](PRD.md)
 
+## Install for the current user
+
+From a checkout of this repository, as the account that will run Sleepi:
+
+```sh
+./scripts/install-user.sh
+```
+
+The installer needs Python 3.11 or newer with virtualenv support (`python3 -m venv`; on Debian that is the `python3-venv` package). It creates an isolated environment and the launcher at `~/.local/bin/sleepi`. It does not need root. It prints that absolute launcher path. When `~/.local/bin` is not on `PATH`, it prints the `export` that adds it. The first run writes `~/.sleepi/AGENTS.md`, `~/.sleepi/config.json`, and the bundled test service in `~/.sleepi/svc/test/`. Follow those notes to run the test service and, later, to move a service to system scope. Running the installer again upgrades the program and leaves an existing configuration, customized notes, and edited helper scripts in place.
+
+To install a built wheel instead of this checkout, pass the wheel path. The script and `share/user-kit/` still come from this checkout:
+
+```sh
+./scripts/install-user.sh dist/sleepi-0.1.0-py3-none-any.whl
+```
+
 ## What visitors see
 
 Visitors use the same URL whether the service is awake or asleep. While awake, Sleepi forwards requests to the application. While asleep, it serves a page with a wake button and an editable “Keep awake for at least” duration. The clock starts when the application is ready. Background clients can retry after someone wakes the service. The operator controls access to the front door, for example through Tailscale.
