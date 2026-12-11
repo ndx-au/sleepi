@@ -157,6 +157,33 @@ class ConfigRoot(unittest.TestCase):
         self.assertIn(f"configuration file not found: {expected}", result.stderr)
         self.assertFalse(self.marker.exists())
 
+    def test_unreadable_selected_config_is_a_config_error(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can stat a mode 000 directory")
+        blocked = self.root / "blocked"
+        blocked.mkdir()
+        target = blocked / "config.json"
+        target.write_text("{}\n", encoding="utf-8")
+        expected = str(target.resolve())
+        blocked.chmod(0)
+        self.addCleanup(blocked.chmod, 0o755)
+        result = subprocess.run(
+            [CLI, "--check", "--config", expected],
+            check=False,
+            cwd=self.workdir,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=12,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("sleepi: config error:", result.stderr)
+        self.assertIn(expected, result.stderr)
+        self.assertNotIn("not found", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(self.marker.exists())
+
     def test_system_wrapper_inserts_the_system_path_and_a_later_flag_wins(self):
         stub = self.root / "stub.sh"
         stub.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")

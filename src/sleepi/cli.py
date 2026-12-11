@@ -50,7 +50,14 @@ def main() -> int:
     if args.listen is not None and args.view != "dashboard":
         parser.error("--listen requires the dashboard command")
     config_path = selected_config(args.config)
-    if not config_path.is_file():
+    try:
+        present = config_path.is_file()
+    except OSError as exc:
+        # CPython 3.13 raises when the selected path cannot be stat'd.
+        # A missing file still returns false and keeps the not-found text.
+        print(f"sleepi: config error: {config_path}: {exc}", file=sys.stderr)
+        return 1
+    if not present:
         print(
             f"sleepi: config error: configuration file not found: {config_path}",
             file=sys.stderr,
