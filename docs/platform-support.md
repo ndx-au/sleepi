@@ -85,6 +85,37 @@ The reference unit file is `docs/systemd/sleepi.service`. Operator steps that
 are not the trial above stay in
 [Run Sleepi under systemd](systemd/operations.md).
 
+## Debian restart boundary
+
+[P07-S05](https://github.com/ndx-au/sleepi/issues/45) recorded this on a
+disposable KVM guest, not on the `frodo` coordinator. The guest was
+`Linux p07-s05 6.12.121+deb13-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06) x86_64 GNU/Linux`,
+CPython 3.13.5, startup mode the installed user daemon
+(`/home/p07/venv/bin/sleepi` with an absolute `--config` and `--state-dir`).
+The revision installed in the guest was
+`df66f4e0642fa8a617dbb682b28e94935995d1f5`.
+
+The boundary was a kernel reboot of that guest (`sudo reboot` inside the
+guest). The production reader, `/proc/sys/kernel/random/boot_id`, changed
+from `862aaf2c-5944-483f-842c-9defd4a34313` to
+`f73518c1-2955-4be3-913f-e02be19dc590`. `frodo` was not rebooted. Its boot
+identity stayed `9e17f730-da35-4db8-951a-e25ab47d40ca`.
+
+Priors were saved on the first guest boot, then the guest was rebooted
+before the daemon started again:
+
+| Service | `on_boot` | Prior stable state | After the new boot |
+| --- | --- | --- | --- |
+| `awake` | `awake` | `ready` | `new_boot` / `start`. Front door returned `up-18811`. `start.count` went from 1 to 2. |
+| `asleep` | `asleep` | `asleep` | `new_boot` / `adopt_asleep`. Front door was HTTP 503 `Service is asleep`. `start.count` stayed 0. |
+| `restore-ready` | `restore` | `ready` | `new_boot` / `start`. Front door returned `up-18813`. `start.count` went from 1 to 2. |
+| `restore-asleep` | `restore` | `asleep` | `new_boot` / `adopt_asleep`. Front door was HTTP 503 `Service is asleep`. `start.count` stayed 0. |
+
+Feeding the pre-restart boot identity back in as the post-restart identity
+produced `same_boot` / `adopt_asleep` for every service, including `awake`.
+That check rejects a new-boot policy running on an unchanged UUID. A
+unit-test UUID swap is not this boundary.
+
 ## Not live-qualified
 
 | Host or boundary | Status |
@@ -92,5 +123,5 @@ are not the trial above stay in
 | macOS | Not live-qualified. [P07-S08](https://github.com/ndx-au/sleepi/issues/46) |
 | FreeBSD | Not live-qualified. [P07-S09](https://github.com/ndx-au/sleepi/issues/47) |
 | WSL 2 | Not live-qualified. [P07-S10](https://github.com/ndx-au/sleepi/issues/48) |
-| Debian `awake`, `asleep`, and `restore` across a restart that changes the production boot identity | Outstanding until [P07-S05](https://github.com/ndx-au/sleepi/issues/45) records it. A process restart that keeps the boot identity is the same-boot result in [P07-S04](https://github.com/ndx-au/sleepi/issues/42), not this boundary. |
+| Debian `awake`, `asleep`, and `restore` across a restart that changes the production boot identity | Recorded in [P07-S05](https://github.com/ndx-au/sleepi/issues/45). See the restart boundary below. A process restart that keeps the boot identity is the same-boot result in [P07-S04](https://github.com/ndx-au/sleepi/issues/42), not this boundary. |
 | Native Windows | Unsupported outside WSL. The installer refuses it before writing files. |
