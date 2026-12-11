@@ -93,6 +93,7 @@ class UserInstall(unittest.TestCase):
             self.assertIn(f"preserved: {notes_path}", again.stdout)
             self.assertIn(f"preserved: {config}", again.stdout)
             self.assertIn(f"preserved: {helper}", again.stdout)
+            self.assertIn("Successfully installed sleepi", again.stdout)
             for path, text in before.items():
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
 

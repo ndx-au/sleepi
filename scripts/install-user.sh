@@ -29,7 +29,10 @@ if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
   exit 1
 fi
 python3 -m venv "$VENV"
-"$PYTHON" -m pip install --disable-pip-version-check "$SOURCE"
+# Reinstall the package even when its version number is unchanged so a rerun
+# refreshes the program without touching user configuration.
+"$PYTHON" -m pip install --disable-pip-version-check --upgrade "$SOURCE"
+"$PYTHON" -m pip install --disable-pip-version-check --force-reinstall --no-deps "$SOURCE"
 
 cat > "$LAUNCHER" << EOF
 #!/bin/sh
