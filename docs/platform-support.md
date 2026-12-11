@@ -1,0 +1,96 @@
+# Platform support
+
+This page lists only environments, filesystem properties, and supervisor
+steps that a closed issue has recorded. A row without that citation is not
+a support claim. Python on a qualified host is the interpreter that host
+ran. The package still requires Python 3.11 or newer
+(`requires-python >= 3.11` in `pyproject.toml`); that floor is not itself a
+tested version.
+
+## Tested environments
+
+| Field | Debian |
+| --- | --- |
+| OS | `Linux frodo 6.12.121+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06) x86_64 GNU/Linux` |
+| Python | CPython 3.13.5 |
+| Revision | `c71e96f425097e5bc1befbbf1ead0334ebc452b9` |
+| Evidence | [P07-S03](https://github.com/ndx-au/sleepi/issues/41) (user install, bundled test, operator tools) and [P07-S04](https://github.com/ndx-au/sleepi/issues/42) (sockets, locking, same-boot restart) |
+
+## Filesystem
+
+[P07-S04](https://github.com/ndx-au/sleepi/issues/42) recorded these properties
+on ext4 (`/dev/mapper/frodo--vg-root` mounted at `/`). No other filesystem
+type was observed.
+
+- Status clients use a private Unix-domain socket. The socket directory was
+  mode `700` and not world-traversable.
+- The state directory is held with an advisory lock. A second writer was
+  refused with `state directory already in use` and did not replace the
+  record.
+- Saved records survived a daemon restart on the same boot. The production
+  boot identity stayed `9e17f730-da35-4db8-951a-e25ab47d40ca`, and `on_boot`
+  was not applied.
+
+## Boot identity
+
+Linux reads `/proc/sys/kernel/random/boot_id`. A missing or unparsed source
+raises and does not mint a UUID. The source selection for macOS, FreeBSD,
+and WSL 2 is [0008 — Read a platform boot identity](decisions/0008-read-a-platform-boot-identity.md),
+qualified in code by [P07-S01](https://github.com/ndx-au/sleepi/issues/39).
+This page does not report a live macOS, FreeBSD, or WSL run of those sources.
+
+## Installer refusal
+
+The user installer decides the platform before it creates any path. An
+unsupported platform exits 1 and writes no files. The diagnostic is:
+
+```text
+sleepi: platform '<token>' is not supported; the install did not proceed
+```
+
+[P07-S02](https://github.com/ndx-au/sleepi/issues/40) accepted `linux`,
+`macos`, `freebsd`, and `wsl`, and refused a native Windows token that had
+no WSL marker. Native Windows is unsupported outside WSL. Run the installer
+and Sleepi inside the WSL distribution.
+
+## systemd on Debian
+
+[P07-S06](https://github.com/ndx-au/sleepi/issues/43) handed one service to
+the reference unit on the Debian host and Python version above, at revision
+`c71e96f425097e5bc1befbbf1ead0334ebc452b9`.
+
+- The process identity is `User=sleepi` (uid 999), not the installing user.
+- The command systemd ran was
+  `/opt/sleepi/bin/sleepi --config /etc/sleepi/config.json --state-dir`
+  plus the absolute existing state directory
+  (`/home/sleepi-p07/.sleepi/config.json.state` in that trial). The config
+  path is the absolute system file. Saved records stayed in that existing
+  directory, outside `/etc/sleepi`.
+- Automatic start is `WantedBy=multi-user.target`. `systemctl enable --now
+  sleepi.service` created
+  `/etc/systemd/system/multi-user.target.wants/sleepi.service`. The unit
+  was `active` and the main process uid was 999.
+- The `sleepi` account could read `/etc/sleepi/config.json` and execute the
+  helpers, and could not write those administrator-owned files.
+- `sleepi-system --check` reports the service id from
+  `/etc/sleepi/config.json`. In the trial it reported `test` and did not
+  change the saved record or the lifecycle counts.
+- The documented rollback is `systemctl disable --now sleepi.service`, then
+  direct access to the upstream. After that rollback this host's unit was
+  `disabled` and `inactive`, and the front door was not held by Sleepi.
+  The qualified automatic-start condition is enablement for
+  `multi-user.target`. This host does not keep the unit enabled.
+
+The reference unit file is `docs/systemd/sleepi.service`. Operator steps that
+are not the trial above stay in
+[Run Sleepi under systemd](systemd/operations.md).
+
+## Not live-qualified
+
+| Host or boundary | Status |
+| --- | --- |
+| macOS | Not live-qualified. [P07-S08](https://github.com/ndx-au/sleepi/issues/46) |
+| FreeBSD | Not live-qualified. [P07-S09](https://github.com/ndx-au/sleepi/issues/47) |
+| WSL 2 | Not live-qualified. [P07-S10](https://github.com/ndx-au/sleepi/issues/48) |
+| Debian `awake`, `asleep`, and `restore` across a restart that changes the production boot identity | Outstanding until [P07-S05](https://github.com/ndx-au/sleepi/issues/45) records it. A process restart that keeps the boot identity is the same-boot result in [P07-S04](https://github.com/ndx-au/sleepi/issues/42), not this boundary. |
+| Native Windows | Unsupported outside WSL. The installer refuses it before writing files. |

@@ -2,7 +2,7 @@
 
 Frodo is a mini PC that hosts Immich for three people who use it a few minutes a month. Sleepi is designed to give that memory and CPU time back to the host between visits. The tradeoff is a deliberate click and a few minutes of startup time when someone wants their photos.
 
-**Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and automatic sleep, and recovers service state across restarts. [Product requirements](PRD.md)
+**Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and automatic sleep, and recovers service state across restarts. [Product requirements](PRD.md) Qualified hosts, filesystem properties, and supervisor steps are recorded in [Platform support](docs/platform-support.md).
 
 ## Install for the current user
 
