@@ -78,6 +78,12 @@ Stop uses `systemctl --user stop "$UNIT"`. Absence exits 0 only when
 run `systemctl --user daemon-reload` once. `ExecStart` in the unit is the
 upstream process, not Sleepi.
 
+These user-manager helpers belong to the account that owns the unit. The system
+`sleepi` account cannot run them: its user manager does not have the unit, and
+it cannot open another user's `/run/user` directory. The move section of the
+installed `~/.sleepi/AGENTS.md` says to disable that user unit and rewrite the
+system copies so `sleepi` runs the upstream program directly.
+
 Compose shape. `PROJECT` and `FILE` select one project:
 
 ```sh

@@ -41,8 +41,17 @@ Run these steps as an administrator. They move one service off the user daemon a
    ```
 
    Create the `sleepi` system user and group if they do not exist (`sudo useradd --system --user-group --create-home --shell /usr/sbin/nologin sleepi`). `sleepi-system` always passes `--config /etc/sleepi/config.json`.
-3. Copy the service directory to `/etc/sleepi/svc/<service>/`. Keep the same single-component directory name. Copy the service object into `/etc/sleepi/config.json` and keep its `id` unchanged. Rewrite every command path to an absolute path under `/etc/sleepi/svc/<service>/`.
-4. Set ownership and mode so the `sleepi` account can read the config and execute the helpers, and cannot write them. Administrators remain the writers.
+3. Copy the service directory to `/etc/sleepi/svc/<service>/`. Keep the same single-component directory name. Copy the service object into `/etc/sleepi/config.json` and keep its `id` unchanged. Rewrite every command path to an absolute path under `/etc/sleepi/svc/<service>/`. Do not register any other service in that system config.
+4. If a copied helper runs `systemctl --user` (or any other command that talks to the operator's user manager), rewrite it before the system supervisor starts. The system daemon runs as the `sleepi` account. That account's user manager does not have the operator's units, `/run/user/<operator-uid>` is mode 0700 so `sleepi` cannot open it, and `sleepi` cannot start a system unit by itself.
+
+   As root, stop and disable the operator's unit so it cannot keep the upstream port:
+
+   ```sh
+   sudo -u <user> env XDG_RUNTIME_DIR=/run/user/$(id -u <user>) systemctl --user disable --now <unit>
+   ```
+
+   Rewrite the copies of `start.sh`, `stop.sh`, and `absent.sh` so `sleepi` runs and stops the upstream program directly. Use an absolute interpreter and a program copied under `/etc/sleepi/svc/<service>/`. Store the pid file and the idle signal in a directory `sleepi` can write that is not under `/etc/sleepi`, such as `/var/lib/sleepi/<service>/`. Do not call `systemctl --user` from the rewritten copies. Point `idle.sh` at that signal file and keep a missing signal as a nonzero exit. Leave the service directory mode 0750. A directory `sleepi` can write would let it unlink the scripts.
+5. Set ownership and mode so the `sleepi` account can read the config and execute the helpers, and cannot write them. Administrators remain the writers.
 
    ```sh
    sudo chown -R root:sleepi /etc/sleepi
@@ -52,14 +61,14 @@ Run these steps as an administrator. They move one service off the user daemon a
    ```
 
    Writable daemon state stays at the existing directory `__SLEEPI_HOME__/config.json.state`. Do not point the system daemon at a new empty directory. Do not put that state under `/etc/sleepi`. Give the `sleepi` account write access to the existing directory and make every parent directory traversable by that account.
-5. Install the systemd unit from `docs/systemd/sleepi.service`. Set `User=sleepi` and set `ExecStart` to `/opt/sleepi/bin/sleepi --config /etc/sleepi/config.json --state-dir` plus the absolute existing state directory. Then:
+6. Install the systemd unit from `docs/systemd/sleepi.service`. Set `User=sleepi` and set `ExecStart` to `/opt/sleepi/bin/sleepi --config /etc/sleepi/config.json --state-dir` plus the absolute existing state directory. `WorkingDirectory` must be a directory `sleepi` can stat (`/etc/sleepi` is mode 0750 `root:sleepi`). The ready probe runs before the absent probe. When the saved record for this boot is ready, start the rewritten `start.sh` as `sleepi` before enabling the unit, so recovery keeps that record. An absent upstream on the same boot adopts asleep and replaces the record. Then:
 
    ```sh
    sudo systemctl daemon-reload
    sudo systemctl enable --now sleepi.service
    ```
 
-6. Verify. `systemctl is-active sleepi.service` is `active`. `sudo -u sleepi /usr/local/bin/sleepi-system --check` reports the same service id. The saved record for that id is the record from before the move. The user launcher is not running and the user config does not list that id. `sudo -u sleepi test -r /etc/sleepi/config.json` succeeds, `sudo -u sleepi test -x /etc/sleepi/svc/<service>/start.sh` succeeds, and `sudo -u sleepi` cannot create or rewrite those files.
+7. Verify. `systemctl is-active sleepi.service` is `active`. `journalctl -u sleepi.service` shows recovery `reason` `same_boot` and `action` `adopt_ready` for that id when the upstream was already ready. `sudo -u sleepi /usr/local/bin/sleepi-system --check` reports the same service id. The saved record for that id is the record from before the move. The user launcher is not running and the user config does not list that id. `sudo -u sleepi test -r /etc/sleepi/config.json` succeeds, `sudo -u sleepi test -x /etc/sleepi/svc/<service>/start.sh` succeeds, and `sudo -u sleepi` cannot create or rewrite those files.
 
 ## Rollback
 
