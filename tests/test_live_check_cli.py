@@ -12,7 +12,7 @@ from sleepi.config import load_config
 from sleepi.status import status_path
 
 from .sleep_support import APP, idle, sleep_fixture
-from .support import CLI, write_config
+from .support import CLI, fixture_args, write_config
 from .test_veto_cli import FIRST, LAST, HeldTransfer
 
 
@@ -27,7 +27,7 @@ async def check(fixture, *args):
     process = await asyncio.create_subprocess_exec(
         CLI,
         "--check",
-        *args,
+        *fixture_args(args),
         cwd=fixture.root,
         env=fixture.env,
         stdout=asyncio.subprocess.PIPE,

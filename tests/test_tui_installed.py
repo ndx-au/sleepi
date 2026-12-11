@@ -22,27 +22,40 @@ from .test_tui import CONFIRM, MENU, terminal
 from .wake_support import wake_fixture
 
 
-@unittest.skipUnless(os.environ.get("SLEEPI_TUI_TRANSPORT"), "installed terminal qualification")
+@unittest.skipUnless(
+    os.environ.get("SLEEPI_TUI_TRANSPORT"), "installed terminal qualification"
+)
 class InstalledTerminal(unittest.IsolatedAsyncioTestCase):
     async def test_installed_operator_session(self):
         transport = os.environ["SLEEPI_TUI_TRANSPORT"]
-        with TemporaryDirectory() as runtime, patch.dict(os.environ, XDG_RUNTIME_DIR=runtime):
+        with (
+            TemporaryDirectory() as runtime,
+            patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+        ):
             async with wake_fixture(deadline=10) as fixture:
                 for explicit in (False, True):
                     root = fixture.root
-                    args = [str(CLI), "tui"]
-                    cwd = root
-                    if explicit:
-                        args += ["--config", str(root / "sleepi.json")]
-                        cwd = Path(runtime)
+                    args = [str(CLI), "tui", "--config", str(root / "sleepi.json")]
+                    cwd = Path(runtime) if explicit else root
                     if transport != "pty":
                         remote = f"cd {shlex.quote(str(cwd))} && exec " + shlex.join(
-                            ["env", f"XDG_RUNTIME_DIR={runtime}", *args])
+                            ["env", f"XDG_RUNTIME_DIR={runtime}", *args]
+                        )
                         ssh_config = os.environ.get("SLEEPI_TUI_SSH_CONFIG")
                         ssh_options = ["-F", ssh_config] if ssh_config else []
-                        args = ["ssh", *ssh_options, "-tt", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
-                                "-oConnectTimeout=5", "--", transport, remote]
+                        args = [
+                            "ssh",
+                            *ssh_options,
+                            "-tt",
+                            "-oBatchMode=yes",
+                            "-oStrictHostKeyChecking=yes",
+                            "-oConnectTimeout=5",
+                            "--",
+                            transport,
+                            remote,
+                        ]
                     with terminal(args, cwd=cwd) as (term, process):
+
                         async def screen(marker=MENU):
                             observed = await asyncio.to_thread(term.read, marker)
                             print(observed, flush=True)
@@ -93,10 +106,16 @@ class InstalledTerminal(unittest.IsolatedAsyncioTestCase):
                                 fixture.release_start()
                                 await until("> 1. A | ready")
                                 counts([1, 0, 0, 0])
-                                self.assertEqual(await fixture.read_b(), (201, "B application"))
+                                self.assertEqual(
+                                    await fixture.read_b(), (201, "B application")
+                                )
                                 term.enter("q")
-                                self.assertEqual(await asyncio.to_thread(process.wait, 5), 0)
+                                self.assertEqual(
+                                    await asyncio.to_thread(process.wait, 5), 0
+                                )
                         else:
                             term.enter("q")
-                            self.assertEqual(await asyncio.to_thread(process.wait, 5), 0)
+                            self.assertEqual(
+                                await asyncio.to_thread(process.wait, 5), 0
+                            )
                             counts([0, 0, 0, 0])

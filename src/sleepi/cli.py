@@ -14,6 +14,12 @@ from .probe import ProbeError, observe_idle
 from .status import read_status
 
 
+def selected_config(path: Path | None) -> Path:
+    """Resolve the file for this launch. Launch scope chooses the default."""
+    chosen = path if path is not None else Path.home() / ".sleepi" / "config.json"
+    return chosen.expanduser().resolve()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="sleepi")
     parser.add_argument(
@@ -29,7 +35,9 @@ def main() -> int:
     )
     parser.add_argument("--check", action="store_true", help="check each service once")
     parser.add_argument(
-        "--config", type=Path, default=Path("sleepi.json"), help="configuration file"
+        "--config",
+        type=Path,
+        help="configuration file (default: ~/.sleepi/config.json)",
     )
     parser.add_argument(
         "--state-dir",
@@ -41,8 +49,15 @@ def main() -> int:
         parser.error("operator clients cannot use --check or --state-dir")
     if args.listen is not None and args.view != "dashboard":
         parser.error("--listen requires the dashboard command")
+    config_path = selected_config(args.config)
+    if not config_path.is_file():
+        print(
+            f"sleepi: config error: configuration file not found: {config_path}",
+            file=sys.stderr,
+        )
+        return 1
     try:
-        services = load_config(args.config)
+        services = load_config(config_path)
     except ConfigError as exc:
         print(f"sleepi: config error: {exc}", file=sys.stderr)
         return 1
@@ -62,7 +77,7 @@ def main() -> int:
             listen = args.listen if args.listen is not None else "127.0.0.1:8765"
             asyncio.run(run_dashboard(services, listen))
             return 0
-        state_dir = args.state_dir or args.config.with_name(args.config.name + ".state")
+        state_dir = args.state_dir or config_path.with_name(config_path.name + ".state")
         asyncio.run(run_daemon(services, state_dir))
     except (OSError, ValueError) as exc:
         print(f"sleepi: {args.view or 'daemon'} error: {exc}", file=sys.stderr)

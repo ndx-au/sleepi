@@ -1,0 +1,6 @@
+#!/bin/sh
+# System entry point. The absolute --config is inserted first so a later
+# --config still wins. The account running this command does not change the path.
+set -eu
+bin=${SLEEPI_BIN:-/opt/sleepi/bin/sleepi}
+exec "$bin" --config /etc/sleepi/config.json "$@"

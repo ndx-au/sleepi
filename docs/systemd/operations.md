@@ -26,7 +26,8 @@ sudo useradd --system --user-group --shell /usr/sbin/nologin sleepi
 sudo install -d -o root -g sleepi -m 0750 /etc/sleepi
 sudo python3 -m venv /opt/sleepi
 sudo /opt/sleepi/bin/python -m pip install /path/to/sleepi-0.1.0-py3-none-any.whl
-sudo install -o root -g sleepi -m 0640 ./sleepi.json /etc/sleepi/sleepi.json
+sudo install -o root -g sleepi -m 0640 ./config.json /etc/sleepi/config.json
+sudo install -m 0755 scripts/sleepi-system /usr/local/bin/sleepi-system
 sudo install -m 0644 /opt/sleepi/share/sleepi/sleepi.service /etc/systemd/system/sleepi.service
 ```
 
@@ -41,12 +42,13 @@ are both scheduled. Keep app units for disabled-autostart rows out of
 Sleepi's start dependencies. Verify their enablement and readiness behavior
 before rebooting.
 
-Run the config and idle check as the service account from the unit's working
-directory. A successful offline report can be conditional when runtime
+Run the config and idle check as the service account. `sleepi-system` passes
+`--config /etc/sleepi/config.json`, so the working directory does not select
+the file. A successful offline report can be conditional when runtime
 observations are unknown.
 
 ```sh
-sudo -u sleepi sh -c 'cd /etc/sleepi && exec /opt/sleepi/bin/sleepi --check --config /etc/sleepi/sleepi.json'
+sudo -u sleepi /usr/local/bin/sleepi-system --check
 sudo systemctl daemon-reload
 sudo systemctl enable --now sleepi.service
 systemctl status sleepi.service
@@ -58,7 +60,7 @@ curl -si http://127.0.0.1:8082/
 Once the unit is running, repeat the check using its runtime directory.
 
 ```sh
-sudo -u sleepi sh -c 'cd /etc/sleepi && XDG_RUNTIME_DIR=/run/sleepi exec /opt/sleepi/bin/sleepi --check --config /etc/sleepi/sleepi.json'
+sudo -u sleepi env XDG_RUNTIME_DIR=/run/sleepi /usr/local/bin/sleepi-system --check
 ```
 
 Inspect the individual `sleepi recovery` records in the journal for service ID,
@@ -107,14 +109,14 @@ Run the client on the daemon host. Use the daemon's configuration, Unix user and
 
 ```sh
 sudo -u sleepi env XDG_RUNTIME_DIR=/run/sleepi \
-  /opt/sleepi/bin/sleepi tui --config /etc/sleepi/sleepi.json
+  /usr/local/bin/sleepi-system tui
 ```
 
 The optional dashboard runs as a separate process. Start it on the daemon host:
 
 ```sh
 sudo -u sleepi env XDG_RUNTIME_DIR=/run/sleepi \
-  /opt/sleepi/bin/sleepi dashboard --config /etc/sleepi/sleepi.json
+  /usr/local/bin/sleepi-system dashboard
 ```
 
 Its default address is `127.0.0.1:8765`. To use a desktop browser, forward that port through an authenticated SSH session:

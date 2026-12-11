@@ -77,7 +77,13 @@ async def exercise(root):
         else:
             raise AssertionError("operator port already open")
         process = await asyncio.create_subprocess_exec(
-            CLI, "dashboard", "--listen", listen, cwd=root
+            CLI,
+            "dashboard",
+            "--config",
+            str(root / "sleepi.json"),
+            "--listen",
+            listen,
+            cwd=root,
         )
         try:
 

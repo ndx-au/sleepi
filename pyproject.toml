@@ -19,4 +19,5 @@ sleepi = "sleepi.cli:main"
     "docs/configuration.md",
     "docs/systemd/operations.md",
     "docs/systemd/sleepi.service",
+    "scripts/sleepi-system",
 ]

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from aiohttp import ClientSession, ClientTimeout, web
 
-from .support import CLI, service_config, write_config
+from .support import CLI, fixture_args, service_config, write_config
 
 WATCHDOG = 2
 
@@ -75,7 +75,7 @@ async def eventually(predicate, timeout=WATCHDOG):
 async def daemon(root, *args, env=None):
     with (root / "daemon.log").open("wb") as log:
         process = await asyncio.create_subprocess_exec(
-            CLI, *args, cwd=root, stdout=log, stderr=log, env=env
+            CLI, *fixture_args(args), cwd=root, stdout=log, stderr=log, env=env
         )
         try:
             yield process

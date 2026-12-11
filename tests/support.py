@@ -37,7 +37,15 @@ def write_config(root, services, name="sleepi.json"):
     (root / name).write_text(json.dumps({"services": services}), encoding="utf-8")
 
 
+def fixture_args(args):
+    """Point fixture commands at sleepi.json unless they already select a file."""
+    if any(arg == "--config" or arg.startswith("--config=") for arg in args):
+        return tuple(args)
+    return ("--config", "sleepi.json", *args)
+
+
 def check(root, *args):
+    args = fixture_args(args)
     return subprocess.run(
         [CLI, "--check", *args],
         check=False,

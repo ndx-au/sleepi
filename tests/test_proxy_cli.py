@@ -24,7 +24,7 @@ from .daemon_support import (
     running_fixture,
     serve,
 )
-from .support import CLI, reports, write_config
+from .support import CLI, fixture_args, reports, write_config
 
 UPLOAD = (b"first upload part", b" + second upload part")
 DOWNLOAD = (b"first response part", b" + second response part")
@@ -115,6 +115,7 @@ class Application:
 
 
 async def check_result(root, *args):
+    args = fixture_args(args)
     process = await asyncio.create_subprocess_exec(
         CLI,
         "--check",

@@ -13,7 +13,7 @@ StateDirectoryMode=0700
 RuntimeDirectory=sleepi
 RuntimeDirectoryMode=0700
 Environment=XDG_RUNTIME_DIR=/run/sleepi
-ExecStart=/opt/sleepi/bin/sleepi --config /etc/sleepi/sleepi.json --state-dir /var/lib/sleepi
+ExecStart=/opt/sleepi/bin/sleepi --config /etc/sleepi/config.json --state-dir /var/lib/sleepi
 Restart=on-failure
 
 [Install]

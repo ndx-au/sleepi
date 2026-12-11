@@ -11,9 +11,9 @@ class ConfigCLI(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def test_default_selects_working_directory_config_with_both_services(self):
+    def test_fixture_file_selects_both_services(self):
         write_config(self.root, [service_config("first"), service_config("second")])
-        result = check(self.root)
+        result = check(self.root, "--config", "sleepi.json")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             [report["id"] for report in reports(result)], ["first", "second"]
@@ -37,10 +37,11 @@ class ConfigCLI(unittest.TestCase):
                 self.assertIn("config error", result.stderr)
                 self.assertIn(filename, result.stderr)
 
-    def test_missing_default_file(self):
+    def test_missing_fixture_file(self):
         result = check(self.root)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("sleepi.json", result.stderr)
+        self.assertIn("configuration file not found", result.stderr)
+        self.assertIn(str((self.root / "sleepi.json").resolve()), result.stderr)
         self.assertIn("config error", result.stderr)
 
     def test_invalid_json(self):

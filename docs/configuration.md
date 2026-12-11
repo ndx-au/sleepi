@@ -1,9 +1,14 @@
 # Sleepi configuration
 
 Sleepi reads a UTF-8 JSON file containing a nonempty `services` array. Set
-`--config PATH` to use a specific file. The default is `sleepi.json` in the
-process's working directory. Paths in command arguments are resolved by the
-command from that working directory.
+`--config PATH` to use a specific file. With no flag, a user command reads
+`~/.sleepi/config.json` from any working directory. The system launcher
+`scripts/sleepi-system` and the reference systemd unit pass
+`--config /etc/sleepi/config.json`, including when the process runs as a
+dedicated account. If the selected file is missing, Sleepi prints that full
+path and exits before probes or listeners. A legacy `./sleepi.json` is used
+only when its path is explicit. Paths in command arguments are resolved by
+the command from the process working directory.
 
 ```json
 {
@@ -131,7 +136,8 @@ between evaluations, including after a slow probe or stop attempt.
 ## Restart recovery
 
 Use `sleepi --config PATH --state-dir DIRECTORY` to choose persistent
-storage. By default Sleepi appends `.state` to the supplied config path, so
+storage. By default Sleepi appends `.state` to the selected config path, so
+`~/.sleepi/config.json` uses `~/.sleepi/config.json.state` and an explicit
 `./sleepi.json` uses `./sleepi.json.state`. An explicit relative state path
 is relative to the working directory. The parent must already exist.
 Keep the same state directory and service IDs across runs and use a local
