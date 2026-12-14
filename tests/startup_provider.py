@@ -63,7 +63,11 @@ class Provider:
                     return
                 if self.fault == "expired":
                     reply["ttl_ms"] = 0
-                await asyncio.sleep(self.delay)
+                if self.fault == "version":
+                    reply["version"] = "startup.v2"
+                if self.fault == "wrong_id":
+                    reply["request_id"] = "another"
+                await asyncio.sleep(1.5 if self.fault == "timeout" else self.delay)
             writer.write(json.dumps(reply).encode() + b"\n")
             await writer.drain()
         except ConnectionError:
