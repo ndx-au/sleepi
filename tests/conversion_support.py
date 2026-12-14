@@ -85,3 +85,15 @@ async def verify_outputs(origin, accepted):
             async with session.get(f"{origin}/fixture/jobs/{number}") as response:
                 if response.status != 200 or await response.read() != data.upper():
                     raise AssertionError(f"lost or corrupt job {number}")
+
+
+def snapshot(app):
+    from time import time
+
+    return {
+        "observed_at": int(time()),
+        "queued": app.jobs.qsize(),
+        "workers": int(app.converting.is_set()),
+        "transfers": app.transfers,
+        "idle_seconds": int(monotonic() - app.last_activity),
+    }

@@ -56,6 +56,55 @@ For a disposable trial, `idle.after_seconds`, `idle.poll_seconds`, and
 `wake.min_awake_seconds` can be a few seconds. A real service should use the
 operator's idle window. The default threshold is 1800 seconds.
 
+## Check eligibility before enabling sleep
+
+Inventory every direct route, queue, scheduled producer, worker, transfer
+and client. Include long requests and work over upgraded sockets. Hold each
+kind of work past the idle threshold and run `sleepi --check` as the runtime
+user. Verify that each defers shutdown and that a disconnected submitter's
+job still finishes. Test an unattended request while asleep. A required
+client that cannot tolerate the wake page, a schedule that must run while
+asleep, or an unobserved work source **blocks automatic sleep**.
+
+The stop helper must prevent new producers from submitting work while it
+atomically checks for pending work and begins graceful shutdown. On doubt
+refuse to stop and restore admissions. If the application cannot guarantee
+this, leave it awake. Save the original route, manager state, restart policy
+and configuration. Rehearse removing only this registration, restoring the
+original manager and route, and checking direct access and all job results.
+
+Record these attestations in a separate assessment file beside the evidence.
+Set each to true only after verifying it. Run the Sleepi environment's Python
+with `-m sleepi.activity --assess assessment.json`. A missing or false check
+blocks onboarding. This checklist cannot discover hidden routes or verify
+the operator's statements.
+
+```json
+{"routes_covered":false,"schedules_covered":false,"workers_covered":false,
+ "transfers_covered":false,"clients_compatible":false,"stop_guarded":false}
+```
+
+For cached observations use a command probe with the following argument
+array, substituting absolute paths and the agreed freshness limit.
+
+```json
+["/path/to/venv/bin/python","-m","sleepi.activity","--max-age","5","/path/to/activity.json"]
+```
+
+Have the application atomically replace that file at least once a second.
+Aggregate all sources from one consistent snapshot. Use the oldest source's
+Unix timestamp in whole seconds for `observed_at`. Never refresh the timestamp
+on a stale source. Report nonnegative integer counts of waiting jobs, busy
+workers and open transfers. Measure quiet time since the last work finished.
+
+```json
+{"observed_at":1700000000,"queued":1,"workers":0,"transfers":0,"idle_seconds":90}
+```
+
+This example is expired. With a fresh timestamp it reports zero idle seconds.
+Missing, future, expired or malformed observations fail the probe. A plain
+`idle_seconds` probe must enforce freshness itself.
+
 ## Helpers
 
 Write `start.sh`, `stop.sh`, `idle.sh`, and `absent.sh` in the service
