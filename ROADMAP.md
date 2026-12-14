@@ -9,6 +9,8 @@ The [product requirements](PRD.md) define the service contract and operator work
 | M2 · Qualify Immich on Frodo | P04, after M1 | A real upload and background job survive the idle policy, a visitor can wake Immich, and comparable host measurements show whether the resources recovered justify the wait. |
 | M3 · Operate managed services from one overview | P05, after M1 | The SSH TUI and optional web dashboard show the same live state and wake only the service the operator selects. |
 | M4 · Set up services with a local agent | P06–P07, after M1 and M3 | Install for the current user and run the bundled test service on qualified Unix-like platforms. Set up services under two different managers and hand off from user to system scope using the installed notes. |
+| M5 · Qualify developer applications | P08–P10, after P03, P05 and P06 | Operators can sleep an idle application group without interrupting background work and measure whether savings justify the delay. |
+| M6 · Coordinate cold starts | P11, after P08 and P09 | Optional admission limits concurrent starts while preserving standalone operation. |
 
 ## P00 · Preview a shutdown decision
 
@@ -182,6 +184,49 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 | [P07-S09](https://github.com/ndx-au/sleepi/issues/47) | Live FreeBSD qualification, the first BSD target | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
 | [P07-S10](https://github.com/ndx-au/sleepi/issues/48) | Live WSL 2 qualification, the first WSL target | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
 | [P07-S11](https://github.com/ndx-au/sleepi/issues/49) | Independent phase-exit review, including a reused boot ID and an unreachable status socket | [P07-S01](https://github.com/ndx-au/sleepi/issues/39), [P07-S02](https://github.com/ndx-au/sleepi/issues/40), [P07-S03](https://github.com/ndx-au/sleepi/issues/41), [P07-S04](https://github.com/ndx-au/sleepi/issues/42), [P07-S05](https://github.com/ndx-au/sleepi/issues/45), [P07-S06](https://github.com/ndx-au/sleepi/issues/43), [P07-S07](https://github.com/ndx-au/sleepi/issues/44), [P07-S08](https://github.com/ndx-au/sleepi/issues/46), [P07-S09](https://github.com/ndx-au/sleepi/issues/47), [P07-S10](https://github.com/ndx-au/sleepi/issues/48) |
+
+## P08 · Prove a developer service can sleep safely
+
+**Entry.** M5 starts from P03 recovery, P05 operator views and P06 setup on Linux. Start here even if P04 or P07 awaits external evidence. Use a disposable document conversion service with a queue and a worker. No live service changes are required.
+
+**Compose in this order**
+
+1. Build a repeatable fixture with upload, asynchronous conversion and download. Include a client that disconnects after enqueueing work and an unattended API caller that cannot click a wake page.
+2. Exercise the existing command or HTTP probe and shared policy through `sleepi --check` and the running proxy. Include queued jobs, active workers, transfers and direct routes in the setup assessment. Missing, stale or failed activity data must keep the service awake. Flag unobservable work or incompatible clients as blockers to enabling automatic sleep.
+3. Recheck activity and request vetoes immediately before stopping. Explain the decision in existing operator views without waking the service. Exercise a request arriving between the poll and the stop.
+4. Independently demonstrate the failure of an HTTP-only idle check when the queue outlives the request. Verify that a failed probe, active job and transfer each prevent sleep, and that one stop occurs after all conditions clear.
+
+**Exit.** Run through the installed CLI and proxy. Preserve every accepted job and verify its output. Record decision reasons, stop counts and a complete manual wake cycle including readiness failure and retry.
+
+## P09 · Manage an application group as one service
+
+**Entry.** M5, after P08. Start with a disposable Compose application using the existing service scripts. Keep standalone service configurations working without Docker.
+
+- Define ownership for the application, worker and dependencies. Exclude shared databases and unrelated services. Check restart policies, alternate routes and background schedules during setup. Refuse an ambiguous group before issuing commands.
+- Start owned dependencies in readiness order and stop in reverse order after the group is idle. Preserve volumes. Coalesce simultaneous wake requests, expose partial failures and reconcile actual state after a daemon restart or host reboot.
+- Document a reversible setup and return to the original upstream, service state and restart policies. Keep operator views passive and distinguish group readiness from a running container.
+
+**Exit.** Independent tests cover a busy worker behind an idle frontend, one failed dependency, concurrent wake requests, interrupted shutdown and reboot. Assert exactly one start per required member, zero shared-service stops and intact persisted data. A frontend-only check must fail the busy-worker case.
+
+## P10 · Measure whether sleeping a developer application pays off
+
+**Entry.** M5, after P08 for a single service or P09 for a group. Reuse the P04 trial method in a separate developer-service report. Keep the Immich decision independent.
+
+1. Automate matched awake and asleep windows and a repeatable cold-start workload. Include proxy overhead, available host memory, idle CPU, peak wake memory, disk reads, failed requests and click-to-ready p50/p95 with sample counts. Reject missing observations or unmatched workloads.
+2. Before a live trial, agree on acceptable wake latency, minimum savings, workload, cycle count and rollback triggers. Require operator selection of a compatible service and approval for routing changes. Run checks during real work before enabling sleep. Exercise a wake during a build and restore the previous route and service state in a rollback rehearsal.
+3. Independently review a keep, tune or revert decision. Require zero interrupted jobs and a reproducible comparison. Demonstrate that omitting proxy overhead or losing a job invalidates the report.
+
+**Exit.** Publish only sanitized results. Leave live qualification open if service access or the operator decision is missing. A well-supported revert is a valid trial outcome.
+
+## P11 · Coordinate cold starts with an optional resource governor
+
+**Entry.** M6, after P08 and P09. Start with a fake local provider while P10 is in the field. Align with the versioned lease examples from Resource Cop P12. No build-time dependency on that repository.
+
+- Keep admission disabled by default. Route explicit wake requests from the proxy, CLI and operator views through one decision path. Coalesce requests for the same service before acquiring capacity. Never acquire a lease on a passive status refresh.
+- For different services, honor retry delays within a bounded wait. Show the reason and allow cancellation. Release on readiness, failure or cancellation. Handle provider loss, expired leases and restarts without duplicate starts or indefinite waits. Document and test an explicit unavailable-provider policy. Resource pressure alone can never authorize shutdown.
+- Verify standalone behavior and provider conformance separately. For the paired trial, record both revisions, start two distinct services against one slot, then interrupt a lease holder and demonstrate recovery.
+
+**Exit.** Independent tests catch duplicate starts and leaked leases. Require one startup at a time in the paired trial, a visible wait and eventual recovery. Keep the real pairing as an external gate if the provider is unavailable. It must not block standalone delivery.
 
 ## Phase entry and evidence
 
