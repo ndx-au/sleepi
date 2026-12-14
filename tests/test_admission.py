@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from sleepi.config import ConfigError, load_config
-from sleepi.operator import operator_snapshot, operator_wake
+from sleepi.operator import operator_cancel, operator_snapshot, operator_wake
 
 from .daemon_support import action_count, client, configured_service, daemon, eventually
 from .startup_provider import Provider
@@ -86,6 +86,13 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             if req.get("service") == service
         ]
 
+    async def wait_release(self):
+        # State becomes visible before the separate release round trip.
+        async def released():
+            return self.provider.holder is None
+
+        await eventually(released, timeout=1.1)
+
     def check_trace(self):
         a = self.requests("A")
         b = self.requests("B")
@@ -104,6 +111,10 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         rows = json.loads(await self.cli("status"))
         self.assertEqual([r["state"] for r in rows], ["asleep", "asleep"])
         self.assertEqual(self.provider.trace, [])
+        self.provider.trace.append((0, {"op": "acquire"}, {}))
+        with self.assertRaises(AssertionError):
+            self.assertEqual(self.provider.trace, [])
+        self.provider.trace.clear()
         async with client() as session:
             async with session.post(
                 f"http://{self.a.listen}/.sleepi/wake",
@@ -129,6 +140,7 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             await eventually(lambda: self.count("B"))
             (self.root / "B-ready").touch()
             await wait_state(self.b, "ready")
+            await self.wait_release()
         self.check_trace()
         # Feed duplicate requests, early retries, duplicate starts and a
         # leaked reservation through exactly the same assertions.
@@ -187,3 +199,75 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         await wait_state(self.a, "ready")
         await operator_snapshot((self.a, self.b))
         self.assertEqual(self.provider.trace, [])
+
+    async def test_unavailable_expired_and_lost_replies(self):
+        await self.launch()
+        for fault in ("drop", "expired", "version", "wrong_id", "timeout"):
+            self.provider.fault = fault
+            await operator_wake(self.a, 10)
+            result = await wait_state(self.a, "failed")
+            self.assertTrue(result["can_wake"])
+            self.assertEqual(action_count(self.root, "A"), 0)
+            self.assertIsNone(self.provider.holder)
+            self.assertEqual(self.provider.trace[-1][1]["op"], "release")
+        self.server.close()
+        await self.server.wait_closed()
+        await operator_wake(self.a, 10)
+        self.assertIn("unavailable", (await wait_state(self.a, "failed"))["reason"])
+        self.assertEqual(action_count(self.root, "A"), 0)
+
+    async def test_cancellation_while_acquire_in_flight(self):
+        await self.launch()
+        self.provider.fault = "timeout"
+        await operator_wake(self.a, 10)
+
+        async def granted():
+            return self.provider.holder
+
+        await eventually(granted)
+        await operator_cancel(self.a)
+        self.assertIn("cancelled", (await wait_state(self.a, "failed"))["reason"])
+        self.assertIsNone(self.provider.holder)
+        self.assertEqual(action_count(self.root, "A"), 0)
+
+    async def test_start_failure_and_unexpected_state(self):
+        self.entries[0]["start"]["argv"][2] += "raise SystemExit(7)\n"
+        await self.launch()
+        await operator_wake(self.a, 10)
+        self.assertIn("status 7", (await wait_state(self.a, "failed"))["reason"])
+        await self.wait_release()
+        self.assertIsNone(self.provider.holder)
+        (self.root / "A-pending").touch()
+        await operator_wake(self.a, 10)
+        self.assertIn("absence", (await wait_state(self.a, "failed"))["reason"])
+        await self.wait_release()
+        (self.root / "A-ready").touch()
+        await operator_wake(self.a, 10)
+        await wait_state(self.a, "ready")
+        await self.wait_release()
+        self.assertEqual(action_count(self.root, "A"), 1)
+        self.assertIsNone(self.provider.holder)
+
+    async def test_interrupted_holder_expires_without_replay(self):
+        self.entries[0]["ready"]["deadline_seconds"] = 2
+        await self.launch()
+        await operator_wake(self.a, 10)
+        await eventually(lambda: self.count("A"))
+        # SIGKILL only the disposable test daemon while its readiness is pending.
+        self.process.kill()
+        await self.process.wait()
+        self.assertIsNotNone(self.provider.holder)
+        (self.root / "A-ready").touch()
+        async with daemon(self.root):
+            await wait_state(self.a, "ready")
+            await wait_state(self.b, "asleep")
+            self.assertEqual(len(self.requests("A")), 1)
+            await operator_wake(self.b, 10)
+            await eventually(lambda: self.count("B"), timeout=10)
+            (self.root / "B-ready").touch()
+            await wait_state(self.b, "ready")
+            await self.wait_release()
+            self.check_trace()
+            self.assertGreaterEqual(
+                self.requests("B")[-1][0] - self.requests("A")[0][0], 7
+            )
