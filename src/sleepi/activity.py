@@ -5,15 +5,21 @@ import json
 import time
 from pathlib import Path
 
+from .activity_json import read_activity_json
+
 CHECKS = (
-    "routes_covered", "schedules_covered", "workers_covered",
-    "transfers_covered", "clients_compatible", "stop_guarded",
+    "routes_covered",
+    "schedules_covered",
+    "workers_covered",
+    "transfers_covered",
+    "clients_compatible",
+    "stop_guarded",
 )
 
 
 def assess(record):
     if not isinstance(record, dict):
-        raise ValueError("expected an assessment object")
+        raise TypeError("expected an assessment object")
     blockers = [key for key in CHECKS if record.get(key) is not True]
     if blockers:
         raise ValueError("automatic sleep blocked by " + ", ".join(blockers))
@@ -21,7 +27,7 @@ def assess(record):
 
 def observation(record, max_age):
     if not isinstance(record, dict):
-        raise ValueError("expected an activity object")
+        raise TypeError("expected an activity object")
     for key in ("observed_at", "queued", "workers", "transfers", "idle_seconds"):
         value = record.get(key)
         if type(value) is not int or value < 0:
@@ -41,13 +47,13 @@ def main():
     mode.add_argument("--max-age", type=int, metavar="SECONDS")
     args = parser.parse_args()
     try:
-        record = json.loads(args.file.read_bytes())
+        record = read_activity_json(args.file.read_bytes())
         if args.assess:
             assess(record)
             print("All setup checks attested.")
         else:
             print(json.dumps({"idle_seconds": observation(record, args.max_age)}))
-    except (OSError, ValueError, RecursionError) as exc:
+    except (OSError, TypeError, ValueError, RecursionError) as exc:
         parser.exit(1, f"activity unavailable: {exc}\n")
 
 

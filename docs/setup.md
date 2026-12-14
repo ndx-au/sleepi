@@ -102,7 +102,8 @@ workers and open transfers. Measure quiet time since the last work finished.
 ```
 
 This example is expired. With a fresh timestamp it reports zero idle seconds.
-Missing, future, expired or malformed observations fail the probe. A plain
+Sleepi rejects repeated JSON fields in assessments, snapshots and idle probe
+results. Missing, future, expired or malformed observations fail the probe. A plain
 `idle_seconds` probe must enforce freshness itself.
 
 ## Helpers
