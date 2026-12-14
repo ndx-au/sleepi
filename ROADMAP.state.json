@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-14T22:02:30Z",
-  "roadmapSha256": "276bac367aab3ae73ff848434b8ca3dff099e6765086f739ca561e6abca9aba7",
+  "reconciledAt": "2026-12-14T22:11:06Z",
+  "roadmapSha256": "8a601b3c3fc55b147221123605c8e6a7d9ba1c3ccb664a46eda96a1bb02096de",
   "phases": {
     "P00": {
       "complete": true,
@@ -817,23 +817,219 @@
     },
     "P08": {
       "complete": false,
-      "status": "unplanned",
-      "requiredSlices": []
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P08-S01",
+          "number": 50,
+          "url": "https://github.com/ndx-au/sleepi/issues/50",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:09:44Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P08-S02",
+          "number": 51,
+          "url": "https://github.com/ndx-au/sleepi/issues/51",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:09:47Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P08-S03",
+          "number": 52,
+          "url": "https://github.com/ndx-au/sleepi/issues/52",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:09:49Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P08-S04",
+          "number": 53,
+          "url": "https://github.com/ndx-au/sleepi/issues/53",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:09:51Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
+      ]
     },
     "P09": {
       "complete": false,
-      "status": "unplanned",
-      "requiredSlices": []
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P09-S01",
+          "number": 54,
+          "url": "https://github.com/ndx-au/sleepi/issues/54",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:14Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P09-S02",
+          "number": 55,
+          "url": "https://github.com/ndx-au/sleepi/issues/55",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:16Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P09-S03",
+          "number": 56,
+          "url": "https://github.com/ndx-au/sleepi/issues/56",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:19Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P09-S04",
+          "number": 57,
+          "url": "https://github.com/ndx-au/sleepi/issues/57",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:21Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
+      ]
     },
     "P10": {
       "complete": false,
-      "status": "unplanned",
-      "requiredSlices": []
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P10-S01",
+          "number": 58,
+          "url": "https://github.com/ndx-au/sleepi/issues/58",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:24Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P10-S02",
+          "number": 59,
+          "url": "https://github.com/ndx-au/sleepi/issues/59",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:26Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P10-S03",
+          "number": 60,
+          "url": "https://github.com/ndx-au/sleepi/issues/60",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:29Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
+      ]
     },
     "P11": {
       "complete": false,
-      "status": "unplanned",
-      "requiredSlices": []
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P11-S01",
+          "number": 61,
+          "url": "https://github.com/ndx-au/sleepi/issues/61",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:50Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P11-S02",
+          "number": 62,
+          "url": "https://github.com/ndx-au/sleepi/issues/62",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:52Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P11-S03",
+          "number": 63,
+          "url": "https://github.com/ndx-au/sleepi/issues/63",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:54Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P11-S04",
+          "number": 64,
+          "url": "https://github.com/ndx-au/sleepi/issues/64",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:55Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P11-S05",
+          "number": 65,
+          "url": "https://github.com/ndx-au/sleepi/issues/65",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-14T22:10:57Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
+      ]
     }
   }
 }

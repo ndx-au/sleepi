@@ -198,6 +198,15 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 
 **Exit.** Run through the installed CLI and proxy. Preserve every accepted job and verify its output. Record decision reasons, stop counts and a complete manual wake cycle including readiness failure and retry.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P08-S01](https://github.com/ndx-au/sleepi/issues/50) | Build a disposable queued document conversion service | [P03-S04](https://github.com/ndx-au/sleepi/issues/18), [P05-S05](https://github.com/ndx-au/sleepi/issues/31), [P06-S07](https://github.com/ndx-au/sleepi/issues/38) |
+| [P08-S02](https://github.com/ndx-au/sleepi/issues/51) | Check background work and block unsafe onboarding | [P08-S01](https://github.com/ndx-au/sleepi/issues/50) |
+| [P08-S03](https://github.com/ndx-au/sleepi/issues/52) | Recheck work and request vetoes at shutdown and explain decisions | [P08-S02](https://github.com/ndx-au/sleepi/issues/51) |
+| [P08-S04](https://github.com/ndx-au/sleepi/issues/53) | Independently verify job survival and manual wake through the installed proxy | [P08-S01](https://github.com/ndx-au/sleepi/issues/50), [P08-S02](https://github.com/ndx-au/sleepi/issues/51), [P08-S03](https://github.com/ndx-au/sleepi/issues/52) |
+
 ## P09 · Manage an application group as one service
 
 **Entry.** M5, after P08. Start with a disposable Compose application using the existing service scripts. Keep standalone service configurations working without Docker.
@@ -207,6 +216,15 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 - Document a reversible setup and return to the original upstream, service state and restart policies. Keep operator views passive and distinguish group readiness from a running container.
 
 **Exit.** Independent tests cover a busy worker behind an idle frontend, one failed dependency, concurrent wake requests, interrupted shutdown and reboot. Assert exactly one start per required member, zero shared-service stops and intact persisted data. A frontend-only check must fail the busy-worker case.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P09-S01](https://github.com/ndx-au/sleepi/issues/54) | Define and validate reversible Compose group ownership | [P06-S07](https://github.com/ndx-au/sleepi/issues/38), [P08-S02](https://github.com/ndx-au/sleepi/issues/51) |
+| [P09-S02](https://github.com/ndx-au/sleepi/issues/55) | Start and stop owned members in readiness order | [P09-S01](https://github.com/ndx-au/sleepi/issues/54), [P08-S03](https://github.com/ndx-au/sleepi/issues/52) |
+| [P09-S03](https://github.com/ndx-au/sleepi/issues/56) | Recover interrupted group transitions against actual member state | [P09-S02](https://github.com/ndx-au/sleepi/issues/55), [P03-S04](https://github.com/ndx-au/sleepi/issues/18) |
+| [P09-S04](https://github.com/ndx-au/sleepi/issues/57) | Independently verify the disposable Compose group lifecycle | [P08-S04](https://github.com/ndx-au/sleepi/issues/53), [P09-S01](https://github.com/ndx-au/sleepi/issues/54), [P09-S02](https://github.com/ndx-au/sleepi/issues/55), [P09-S03](https://github.com/ndx-au/sleepi/issues/56) |
 
 ## P10 · Measure whether sleeping a developer application pays off
 
@@ -218,6 +236,14 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 
 **Exit.** Publish only sanitized results. Leave live qualification open if service access or the operator decision is missing. A well-supported revert is a valid trial outcome.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P10-S01](https://github.com/ndx-au/sleepi/issues/58) | Automate matched developer workload windows and cold wake measurements | [P08-S01](https://github.com/ndx-au/sleepi/issues/50) |
+| [P10-S02](https://github.com/ndx-au/sleepi/issues/59) | Qualify an approved developer service and rehearse rollback | [P08-S04](https://github.com/ndx-au/sleepi/issues/53), [P10-S01](https://github.com/ndx-au/sleepi/issues/58) |
+| [P10-S03](https://github.com/ndx-au/sleepi/issues/60) | Independently review the developer keep, tune or revert decision | [P10-S01](https://github.com/ndx-au/sleepi/issues/58), [P10-S02](https://github.com/ndx-au/sleepi/issues/59) |
+
 ## P11 · Coordinate cold starts with an optional resource governor
 
 **Entry.** M6, after P08 and P09. Start with a fake local provider while P10 is in the field. Align with the versioned lease examples from Resource Cop P12. No build-time dependency on that repository.
@@ -227,6 +253,16 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 - Verify standalone behavior and provider conformance separately. For the paired trial, record both revisions, start two distinct services against one slot, then interrupt a lease holder and demonstrate recovery.
 
 **Exit.** Independent tests catch duplicate starts and leaked leases. Require one startup at a time in the paired trial, a visible wait and eventual recovery. Keep the real pairing as an external gate if the provider is unavailable. It must not block standalone delivery.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P11-S01](https://github.com/ndx-au/sleepi/issues/61) | Document versioned startup leases and simulate a local provider | [P05-S03](https://github.com/ndx-au/sleepi/issues/29), [P05-S04](https://github.com/ndx-au/sleepi/issues/30) |
+| [P11-S02](https://github.com/ndx-au/sleepi/issues/62) | Serialize explicit wake requests through optional capacity admission | [P11-S01](https://github.com/ndx-au/sleepi/issues/61) |
+| [P11-S03](https://github.com/ndx-au/sleepi/issues/63) | Recover startup capacity on failure, cancellation and restart | [P11-S02](https://github.com/ndx-au/sleepi/issues/62), [P03-S04](https://github.com/ndx-au/sleepi/issues/18) |
+| [P11-S04](https://github.com/ndx-au/sleepi/issues/64) | Independently verify standalone and simulated admission behavior | [P11-S01](https://github.com/ndx-au/sleepi/issues/61), [P11-S02](https://github.com/ndx-au/sleepi/issues/62), [P11-S03](https://github.com/ndx-au/sleepi/issues/63) |
+| [P11-S05](https://github.com/ndx-au/sleepi/issues/65) | Qualify paired Resource Cop admission and independently review P11 exit | [P08-S04](https://github.com/ndx-au/sleepi/issues/53), [P09-S04](https://github.com/ndx-au/sleepi/issues/57), [P11-S04](https://github.com/ndx-au/sleepi/issues/64) |
 
 ## Phase entry and evidence
 
