@@ -1,8 +1,16 @@
 # Sleepi
 
-Frodo is a mini PC that hosts Immich for three people who use it a few minutes a month. Sleepi is designed to give that memory and CPU time back to the host between visits. The tradeoff is a deliberate click and a few minutes of startup time when someone wants their photos.
+Sleepi lets occasionally used HTTP services sleep between visits. A small Python proxy keeps the same URL available and starts the application on explicit request. Applications can run as standalone processes or as an owned group of Docker Compose services.
 
 **Project status:** The Python CLI serves ready applications through a foreground proxy, supports manual wake and automatic sleep, and recovers service state across restarts. [Product requirements](PRD.md) Qualified hosts, filesystem properties, and supervisor steps are recorded in [Platform support](docs/platform-support.md).
+
+## Choose a first service
+
+Start with a noncritical tool used interactively, such as a document converter with a visible queue. Follow the [setup assessment](docs/setup.md#verify-before-automatic-sleep) with teardown disabled. Check during an upload, after the client disconnects, while the worker runs and during a download. A quiet HTTP connection tells you nothing about queued work. Keep automatic sleep off if accepted jobs can arrive during teardown or an unattended caller cannot wait for a manual wake.
+
+- For a [Compose group](share/user-kit/COMPOSE.md), use the installed `~/.sleepi/COMPOSE.md` with the local interpreter path. Leave shared dependencies running.
+- For several heavy applications, [optional startup admission](docs/configuration.md#optional-startup-capacity) can coordinate wakes with a compatible Resource Cop daemon. Standalone use requires neither Docker nor Resource Cop.
+- Use the [developer trial](docs/trials/p10/README.md) to compare resource use and wake latency. The [Frodo household trial](PRD.md#frodo-trial) evaluates Immich separately.
 
 ## Install for the current user
 
