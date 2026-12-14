@@ -202,6 +202,7 @@ async def configure_sleep_service(
     threshold=1800,
     timeout=8,
     command_probe=False,
+    activity_file=False,
     stop=None,
     handler=None,
     veto=None,
@@ -224,7 +225,13 @@ async def configure_sleep_service(
     }
     service["start"]["argv"][2] += f"Path({f'{service_id}-online'!r}).touch()\n"
     service["stop"]["argv"] = stop or [sys.executable, "-c", STOP, service_id]
-    if command_probe:
+    if activity_file:
+        probe = {
+            "type": "command",
+            "argv": [sys.executable, "-m", "sleepi.activity", "--max-age", "5",
+                     str(root / "activity.json")],
+        }
+    elif command_probe:
         probe = {
             "type": "command",
             "argv": [sys.executable, "-c", HELD_PROBE, service_id],
@@ -253,6 +260,7 @@ async def sleep_fixture(
     threshold=1800,
     timeout=8,
     command_probe=False,
+    activity_file=False,
     stop=None,
     peer=False,
     peer_first=False,
@@ -277,6 +285,7 @@ async def sleep_fixture(
                 threshold=threshold,
                 timeout=timeout,
                 command_probe=command_probe,
+                activity_file=activity_file,
                 stop=stop,
                 handler=handler,
                 veto=veto,
