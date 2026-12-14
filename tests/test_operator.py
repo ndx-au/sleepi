@@ -145,7 +145,7 @@ class Operator(unittest.IsolatedAsyncioTestCase):
                 (row,) = await operator_snapshot((a,))
                 self.assertEqual(row["decision"], "defer")
                 self.assertIn("threshold", row["reason"])
-                (await f.next_poll()).set_result(idle(9))
+                await f.confirm_idle(9)
                 row = await wait_state(a, "stopping")
                 self.assertIn("Idle for 9 seconds", row["reason"])
                 self.assertIsNone(row["decision"])

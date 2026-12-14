@@ -206,7 +206,12 @@ def _validate(service: ServiceConfig, payload) -> LiveStatus | None:
     elif not _nonnegative(idle) or error is not None:
         return None
 
-    observations = ShutdownObservations(idle, remaining, veto)
+    changed = report.get("request_activity_changed", False)
+    if type(changed) is not bool:
+        return None
+    observations = ShutdownObservations(
+        idle, remaining, veto, request_activity_changed=changed
+    )
     decision = decide_shutdown(service.idle, observations)
     if report.get("decision") != decision.outcome or report.get(
         "decision_reasons"

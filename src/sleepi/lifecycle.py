@@ -5,7 +5,7 @@ import json
 import logging
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from time import monotonic_ns
 from typing import Literal
@@ -321,24 +321,32 @@ class ServiceLifecycle:
     ) -> None:
         generation = self.ready_generation
         self.last_idle_poll = None
-        error = None
-        try:
-            idle_seconds = await observe_idle(self.config.idle)
-        except ProbeError as exc:
-            idle_seconds = None
-            error = {"kind": exc.kind, "message": str(exc)}
+        # Only a candidate for shutdown needs a second, independent sample.
+        # Keep accepting requests while it runs, then commit without yielding.
+        revision = None
+        for final in (False, True):
+            error = None
+            try:
+                idle_seconds = await observe_idle(self.config.idle)
+            except ProbeError as exc:
+                idle_seconds = None
+                error = {"kind": exc.kind, "message": str(exc)}
 
-        if (
-            self._closing
-            or self.state != "ready"
-            or generation != self.ready_generation
-        ):
-            return
+            if (
+                self._closing
+                or self.state != "ready"
+                or generation != self.ready_generation
+            ):
+                return
 
-        # Proxy admission, observation, and committing to stop all run on
-        # this event loop. Do not yield between sampling the veto and stopping.
-        observed = observations(idle_seconds)
-        decision = decide_shutdown(self.config.idle, observed)
+            observed = observations(idle_seconds)
+            if final and observed.request_veto_revision != revision:
+                observed = replace(observed, request_activity_changed=True)
+            decision = decide_shutdown(self.config.idle, observed)
+            if decision.outcome != "eligible":
+                break
+            revision = observed.request_veto_revision
+
         self._poll_number += 1
         poll = IdlePoll(
             self._poll_number, generation, self.clock_ns(), observed, error, decision
@@ -396,6 +404,7 @@ class ServiceLifecycle:
             "remaining_min_awake_seconds": poll.observations.remaining_min_awake_seconds,
             "veto_inflight_requests": self.config.idle.veto_inflight_requests,
             "request_veto_active": poll.observations.request_veto_active,
+            "request_activity_changed": poll.observations.request_activity_changed,
             "probe_error": poll.probe_error,
             "decision": poll.decision.outcome,
             "decision_reasons": poll.decision.reasons,

@@ -118,6 +118,10 @@ class SleepFixture:
     async def next_poll(self, timeout=WATCHDOG):
         return await asyncio.wait_for(self.polls.get(), timeout)
 
+    async def confirm_idle(self, seconds=1800):
+        for _ in range(2):
+            (await self.next_poll()).set_result(idle(seconds))
+
     async def start_upstream(self):
         await self.app_stack.enter_async_context(
             serve(self.upstream, address=self.app_address)

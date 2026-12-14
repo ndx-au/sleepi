@@ -12,6 +12,7 @@ class ShutdownObservations:
     remaining_min_awake_seconds: float | None = None
     request_veto_active: bool | None = None
     request_veto_revision: int | None = None
+    request_activity_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,11 @@ def decide_shutdown(
     if policy.veto_inflight_requests and veto_active is True:
         return ShutdownDecision(
             "defer", ("An in-flight HTTP request vetoes shutdown.",)
+        )
+
+    if policy.veto_inflight_requests and observations.request_activity_changed:
+        return ShutdownDecision(
+            "defer", ("HTTP activity changed during the final idle check.",)
         )
 
     conditions = []

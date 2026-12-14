@@ -61,7 +61,10 @@ class HeldTransfer:
 
 class TransferVetoCLI(unittest.IsolatedAsyncioTestCase):
     async def decision(self, fixture, number, *, veto, outcome):
-        (await fixture.next_poll()).set_result(idle(1800))
+        if outcome == "eligible":
+            await fixture.confirm_idle()
+        else:
+            (await fixture.next_poll()).set_result(idle(1800))
         result = await fixture.decision(number)
         self.assertEqual(result["remaining_min_awake_seconds"], 0)
         self.assertEqual(result["idle_seconds"], 1800)
