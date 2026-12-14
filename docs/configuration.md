@@ -223,3 +223,40 @@ A healthy busy service exits successfully. A configuration or required
 probe error prints a diagnostic to standard error and exits with status 1.
 Check mode reads the config, evaluates each service and prints results. It
 leaves front-door listeners, lifecycle commands and saved state untouched.
+
+## Optional startup capacity
+
+Leave `admission` out for ordinary standalone operation. Only add it to a
+service when testing a compatible [startup.v1 provider](decisions/0011-startup-capacity.md).
+The paired trial remains open. For example, this service fragment requests
+a 1 GiB startup estimate and allows up to 20 seconds in the queue.
+
+```json
+{
+  "admission": {
+    "socket": "/run/example/private/startup.sock",
+    "memory_bytes": 1073741824,
+    "wait_seconds": 20
+  }
+}
+```
+
+Use a private local socket and a positive byte estimate. Wait defaults to 30
+seconds (1–3600). Configure a truthful `ready.absent_probe` that confirms
+both upstream and pending launcher are absent and set `ready.deadline_seconds`
+to 1–3595. Include dependencies in both checks. Never use an HTTP error alone
+to infer absence. Keep start scripts idempotent.
+
+- `sleepi wake SERVICE` requests the configured duration. The front door, TUI
+  and dashboard share this admission path. Repeated requests during startup
+  join it without changing the duration. Boot-policy starts also reserve.
+- `sleepi status` reads daemon snapshots as JSON without probing the upstream
+  or provider. Check the reason for a retry and its delay. Use
+  `sleepi cancel SERVICE` while waiting. Cancellation never interrupts a
+  launched service. Exit zero for wake and cancel acknowledges the request.
+- A busy provider defers startup. A missing, invalid or silent provider blocks
+  it. Retry explicitly once repaired. Allow up to one extra second for release.
+  Sleepi confirms absence again after waiting, adopts a ready service and
+  declines an uncertain launch. No capacity decision authorizes a stop.
+- Remove the block and restart the daemon to return to standalone operation.
+  Preserve state and wait for in-flight starts to settle first.

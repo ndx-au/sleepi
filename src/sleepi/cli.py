@@ -25,9 +25,10 @@ def main() -> int:
     parser.add_argument(
         "view",
         nargs="?",
-        choices=("tui", "dashboard"),
-        help="open the SSH terminal menu or optional web dashboard",
+        choices=("tui", "dashboard", "wake", "cancel", "status"),
+        help="open an overview, request startup, cancel a capacity wait or show status",
     )
+    parser.add_argument("service", nargs="?", help="service ID for wake or cancel")
     parser.add_argument(
         "--listen",
         metavar="HOST:PORT",
@@ -45,6 +46,8 @@ def main() -> int:
         help="persistent daemon state directory (default: CONFIG.state)",
     )
     args = parser.parse_args()
+    if (args.view in ("wake", "cancel")) != (args.service is not None):
+        parser.error("wake and cancel require one service ID")
     if args.view and (args.check or args.state_dir):
         parser.error("operator clients cannot use --check or --state-dir")
     if args.listen is not None and args.view != "dashboard":
@@ -74,6 +77,20 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        if args.view in ("wake", "cancel", "status"):
+            from .operator import operator_cancel, operator_snapshot, operator_wake
+
+            if args.view == "status":
+                print(json.dumps(asyncio.run(operator_snapshot(services))))
+                return 0
+            service = next((s for s in services if s.id == args.service), None)
+            if service is None:
+                raise ValueError("Unknown service ID.")
+            if args.view == "cancel":
+                asyncio.run(operator_cancel(service))
+            else:
+                asyncio.run(operator_wake(service, service.min_awake_seconds))
+            return 0
         if args.view == "tui":
             from .tui import run_tui
 

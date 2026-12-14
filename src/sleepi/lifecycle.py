@@ -7,12 +7,13 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from time import monotonic_ns
+from time import monotonic, monotonic_ns
 from typing import Literal
 from uuid import UUID
 
 from aiohttp import ClientError, ClientSession
 
+from .admission import AdmissionError, reserve
 from .commands import CommandError, run_command
 from .config import Command, HttpProbe, ServiceConfig
 from .policy import ShutdownDecision, ShutdownObservations, decide_shutdown
@@ -97,6 +98,7 @@ class ServiceLifecycle:
         self._transition: asyncio.Task[None] | None = None
         self._idle_worker: asyncio.Task[None] | None = None
         self._closing = False
+        self.waiting_capacity = False
 
     def begin_recovery(self) -> None:
         self.state = "checking"
@@ -268,11 +270,75 @@ class ServiceLifecycle:
         self._transition = asyncio.create_task(self._start(attempt))
         return True
 
+    def cancel_wait(self) -> bool:
+        if not self.waiting_capacity or self._transition is None:
+            return False
+        self.waiting_capacity = False
+        return self._transition.cancel()
+
+    def _capacity_progress(self, reason: str) -> None:
+        self.lifecycle_reason = reason
+
     async def _start(self, attempt: WakeAttempt | None = None) -> None:
+        config = self.config.admission
+        if config is None:
+            await self._launch(attempt)
+            return
+
+        self.waiting_capacity = True
+        self.lifecycle_reason = "Waiting for startup capacity."
+        try:
+            async with reserve(
+                config,
+                self.config.id,
+                self.config.ready.deadline_seconds,
+                self._capacity_progress,
+            ) as expires:
+                self.waiting_capacity = False
+                self.lifecycle_reason = "Capacity reserved. Confirming upstream state."
+                await self._launch(attempt, expires)
+        except AdmissionError as exc:
+            self._fail(str(exc), retry=True)
+        except asyncio.CancelledError:
+            if self._closing:
+                raise
+            self._fail("Capacity wait cancelled.", retry=True)
+        finally:
+            if self._transition is asyncio.current_task():
+                self.waiting_capacity = False
+
+    async def _launch(
+        self, attempt: WakeAttempt | None, expires: float | None = None
+    ) -> None:
         self._confirmed_absent = False
         if not await self._publish_intent("starting", attempt):
             self.state = "unavailable"
             return
+        if expires is not None:
+            # State publication or a long queue can outlive an observation.
+            # Never replay a start until absence is positively confirmed.
+            remaining = expires - monotonic() - self._startup_timeout
+            observed = "unknown"
+            if remaining > 0:
+                try:
+                    async with asyncio.timeout(remaining):
+                        observed = await self._observe_upstream()
+                except TimeoutError:
+                    pass
+            if observed == "ready":
+                hold = WakeHold(attempt.seconds, self.clock_ns()) if attempt else None
+                await self._confirm_ready(hold)
+                self.lifecycle_reason = (
+                    "Upstream became ready while waiting for capacity."
+                )
+                return
+            if monotonic() + self._startup_timeout >= expires:
+                self._fail("Startup reservation expired before launch.", retry=True)
+                return
+            if observed != "absent":
+                self._fail("Cannot confirm absence before launch.", retry=True)
+                return
+            self.lifecycle_reason = "Capacity reserved. Waiting for readiness."
         try:
             async with asyncio.timeout(self._startup_timeout):
                 await run_command(self.config.start)

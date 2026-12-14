@@ -15,7 +15,9 @@ license = "MIT"
 sleepi = "sleepi.cli:main"
 
 [tool.setuptools.data-files]
+"share/sleepi/decisions" = ["docs/decisions/0011-startup-capacity.md"]
 "share/sleepi" = [
+    "docs/startup-v1.json",
     "docs/configuration.md",
     "docs/systemd/operations.md",
     "docs/systemd/sleepi.service",

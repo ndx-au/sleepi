@@ -1,3 +1,4 @@
 include docs/configuration.md
 include docs/systemd/sleepi.service docs/systemd/operations.md
 recursive-include tests *.py
+include docs/startup-v1.json docs/decisions/0011-startup-capacity.md

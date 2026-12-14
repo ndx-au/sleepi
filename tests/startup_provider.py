@@ -16,7 +16,7 @@ class Provider:
 
     def respond(self, request, now):
         identity = request.get("request_id")
-        reply = dict(version="startup.v1", request_id=identity)
+        reply = {"version": "startup.v1", "request_id": identity}
         if (
             request.get("version") != "startup.v1"
             or not isinstance(identity, str)

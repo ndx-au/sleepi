@@ -78,6 +78,11 @@ async def serve_operator(lifecycle: ServiceLifecycle, current_poll):
                     response["error"] = "Service configuration mismatch."
                 elif request.get("op") == "snapshot":
                     response["row"] = _snapshot(lifecycle, current_poll)
+                elif request.get("op") == "cancel":
+                    if lifecycle.cancel_wait():
+                        response["ok"] = True
+                    else:
+                        response["error"] = "No pending capacity wait."
                 elif request.get("op") == "wake":
                     seconds = request.get("seconds")
                     if type(seconds) is not int or seconds < 0:
@@ -201,3 +206,8 @@ async def operator_wake(service: ServiceConfig, seconds: int) -> None:
         raise ValueError("Enter a nonnegative whole number of seconds.")
     if (await _request(service, "wake", seconds=seconds)).get("ok") is not True:
         raise OSError("Wake acknowledgement unavailable.")
+
+
+async def operator_cancel(service: ServiceConfig) -> None:
+    if (await _request(service, "cancel")).get("ok") is not True:
+        raise OSError("Cancellation acknowledgement unavailable.")

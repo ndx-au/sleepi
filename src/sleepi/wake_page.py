@@ -37,6 +37,8 @@ def wake_page(
     head = ""
     content = ""
     if state in ("checking", "starting", "stopping"):
+        if lifecycle.waiting_capacity:
+            content = "<p>Waiting for startup capacity.</p>"
         headers["Retry-After"] = "1"
         head = '<meta http-equiv="refresh" content="1">'
     else:
