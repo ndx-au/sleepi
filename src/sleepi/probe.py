@@ -1,12 +1,12 @@
 """Obtain a fresh idle observation from one configured probe."""
 
 import asyncio
-import json
 import sys
 from typing import Literal
 
 import httpx
 
+from .activity_json import read_activity_json
 from .commands import CommandError, run_command
 from .config import Command, HttpProbe, IdlePolicy
 
@@ -48,13 +48,9 @@ async def _request(probe: HttpProbe) -> bytes:
         ) from exc
 
 
-def _reject_json_constant(value: str):
-    raise ValueError(f"invalid JSON constant {value}")
-
-
 def _parse_idle(output: bytes) -> int:
     try:
-        document = json.loads(output, parse_constant=_reject_json_constant)
+        document = read_activity_json(output)
     except (ValueError, RecursionError) as exc:
         raise ProbeError(
             "malformed", "expected JSON with an idle_seconds field"
