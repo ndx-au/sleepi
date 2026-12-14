@@ -13,7 +13,7 @@ from uuid import UUID
 
 from aiohttp import ClientError, ClientSession
 
-from .admission import AdmissionError, reserve
+from .admission import AdmissionError, Reservation, reserve
 from .commands import CommandError, run_command
 from .config import Command, HttpProbe, ServiceConfig
 from .policy import ShutdownDecision, ShutdownObservations, decide_shutdown
@@ -293,10 +293,10 @@ class ServiceLifecycle:
                 self.config.id,
                 self.config.ready.deadline_seconds,
                 self._capacity_progress,
-            ) as expires:
+            ) as reservation:
                 self.waiting_capacity = False
                 self.lifecycle_reason = "Capacity reserved. Confirming upstream state."
-                await self._launch(attempt, expires)
+                await self._launch(attempt, reservation)
         except AdmissionError as exc:
             self._fail(str(exc), retry=True)
         except asyncio.CancelledError:
@@ -308,13 +308,14 @@ class ServiceLifecycle:
                 self.waiting_capacity = False
 
     async def _launch(
-        self, attempt: WakeAttempt | None, expires: float | None = None
+        self, attempt: WakeAttempt | None, reservation: Reservation | None = None
     ) -> None:
         self._confirmed_absent = False
         if not await self._publish_intent("starting", attempt):
             self.state = "unavailable"
             return
-        if expires is not None:
+        if reservation is not None:
+            expires = reservation.expires
             # State publication or a long queue can outlive an observation.
             # Never replay a start until absence is positively confirmed.
             remaining = expires - monotonic() - self._startup_timeout
@@ -338,6 +339,7 @@ class ServiceLifecycle:
             if observed != "absent":
                 self._fail("Cannot confirm absence before launch.", retry=True)
                 return
+            await reservation.confirm(self._startup_timeout)
             self.lifecycle_reason = "Capacity reserved. Waiting for readiness."
         try:
             async with asyncio.timeout(self._startup_timeout):
