@@ -65,7 +65,7 @@ def validate(reply, lifetime_ms):
 
 @asynccontextmanager
 async def reserve(config, service_id, deadline_seconds, progress):
-    identity = dict(version=VERSION, request_id=uuid4().hex)
+    identity = {"version": VERSION, "request_id": uuid4().hex}
     lifetime_ms = (deadline_seconds + 5) * 1000
     request = dict(
         identity,

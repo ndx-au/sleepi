@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
+from .admission import Admission
+
 
 class ConfigError(ValueError):
     """A configuration could not be read or did not match the service schema."""
@@ -49,6 +51,7 @@ class ServiceConfig:
     stop: Command
     ready: Readiness
     on_boot: Literal["awake", "restore", "asleep"]
+    admission: Admission | None = None
 
 
 def load_config(path: Path) -> tuple[ServiceConfig, ...]:
@@ -157,6 +160,29 @@ def _probe(value, label):
     raise ConfigError(f"{label}.type must be 'command' or 'http'")
 
 
+def _admission(value, label, ready):
+    settings = _object(value, label, {"socket", "memory_bytes", "wait_seconds"})
+    path = settings.get("socket")
+    if not isinstance(path, str) or not Path(path).is_absolute() or "\0" in path:
+        raise ConfigError(f"{label}.socket must be an absolute Unix socket path")
+    memory = settings.get("memory_bytes")
+    if type(memory) is not int or not 1 <= memory < 2**63:
+        raise ConfigError(f"{label}.memory_bytes must be a positive 63-bit integer")
+    wait = _seconds(
+        settings.get("wait_seconds", 30), f"{label}.wait_seconds", minimum=1
+    )
+    if wait > 3600:
+        raise ConfigError(f"{label}.wait_seconds cannot exceed 3600")
+    if "absent_probe" not in ready:
+        raise ConfigError(f"{label} requires ready.absent_probe")
+    deadline = _seconds(
+        ready.get("deadline_seconds"), "ready.deadline_seconds", minimum=1
+    )
+    if deadline > 3595:
+        raise ConfigError(f"{label} requires ready.deadline_seconds at most 3595")
+    return Admission(path, memory, wait)
+
+
 def _service(value, label):
     service = _object(
         value,
@@ -171,6 +197,7 @@ def _service(value, label):
             "stop",
             "ready",
             "on_boot",
+            "admission",
         },
     )
     service_id = service.get("id")
@@ -240,4 +267,9 @@ def _service(value, label):
             ),
         ),
         on_boot=on_boot,
+        admission=(
+            _admission(service["admission"], f"{label}.admission", ready)
+            if "admission" in service
+            else None
+        ),
     )
