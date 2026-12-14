@@ -13,6 +13,8 @@ from statistics import median
 
 from aiohttp import web
 
+from sleepi.activity_json import read_activity_json
+
 from .conversion_support import Converter, enqueue, snapshot, verify_outputs
 from .daemon_support import client, configured_service, daemon, eventually, serve
 from .sleep_support import APP, SleepFixture, idle
@@ -39,8 +41,11 @@ async def worker(address):
             if request.path == "/idle":
                 state = snapshot(app)
                 busy = any(state[k] for k in ("workers", "transfers", "queued"))
-                return idle(0 if busy or not Path("eligible").exists()
-                            else state["idle_seconds"])
+                return idle(
+                    0
+                    if busy or not Path("eligible").exists()
+                    else state["idle_seconds"]
+                )
             if request.path.startswith("/fixture/"):
                 return await app.serve(request)
             return web.Response(text=APP)
@@ -49,8 +54,10 @@ async def worker(address):
             Path("online").touch()
             while not Path("stop").exists():
                 await asyncio.sleep(0.025)
-            require(not (app.transfers or app.converting.is_set() or app.jobs.qsize()),
-                    "busy at shutdown")
+            require(
+                not (app.transfers or app.converting.is_set() or app.jobs.qsize()),
+                "busy at shutdown",
+            )
         Path("online").unlink()
 
 
@@ -92,9 +99,70 @@ async def window(proxy, service):
 
 
 def number(n, positive=False):
-    require(type(n) in (int, float) and math.isfinite(n) and n >= 0
-            and (not positive or n > 0), "invalid observation")
+    require(
+        type(n) in (int, float)
+        and math.isfinite(n)
+        and n >= 0
+        and (not positive or n > 0),
+        "invalid observation",
+    )
     return n
+
+
+def count(n, positive=False):
+    require(type(n) is int and n >= int(positive), "invalid integer observation")
+    return n
+
+
+def check_processes(records, *, starting=False):
+    previous = None
+    for record in records:
+        rss = count(record["rss_bytes"], positive=not starting)
+        require(rss % 1024 == 0, "invalid RSS")
+        for field in ("cpu_ticks", "read_bytes"):
+            value = count(record[field])
+            if previous is not None:
+                require(value >= previous[field], f"decreasing {field}")
+        previous = record
+
+
+def check_startup(pair):
+    startup = pair["startup"]
+    require(isinstance(startup, list) and startup, "missing startup samples")
+    require(count(pair["startup_count"]) == len(startup), "missing startup sample")
+    elapsed = 0
+    for point in startup:
+        require(number(point["elapsed_ms"]) > elapsed, "invalid startup time")
+        elapsed = point["elapsed_ms"]
+    require(elapsed == pair["click_to_ready_ms"], "inconsistent wake latency")
+    before, after = pair["windows"]
+    # One proxy spans both windows. A new worker starts after the asleep window.
+    if before["state"] == "awake":
+        timeline = before["samples"] + after["samples"] + startup
+        worker = startup
+    else:
+        timeline = before["samples"] + startup + after["samples"]
+        worker = startup + after["samples"]
+    check_processes(point["proxy"] for point in timeline)
+    check_processes((point["service"] for point in worker), starting=True)
+    require(startup[-1]["service"]["rss_bytes"] > 0, "missing ready worker")
+    require(
+        count(pair["startup_read_bytes"]) == startup[-1]["service"]["read_bytes"],
+        "inconsistent startup reads",
+    )
+    peak = max(
+        point["service"]["rss_bytes"] + point["proxy"]["rss_bytes"] for point in startup
+    )
+    require(count(pair["peak_combined_rss_bytes"]) == peak, "inconsistent startup peak")
+    return peak
+
+
+def check_host_delta(previous, point):
+    total_delta = count(point["total_ticks"] - previous["total_ticks"], positive=True)
+    require(
+        0 <= point["idle_ticks"] - previous["idle_ticks"] <= total_delta,
+        "invalid CPU delta",
+    )
 
 
 def summarize_window(row, hz):
@@ -103,15 +171,18 @@ def summarize_window(row, hz):
     require(len(samples) == SAMPLES, "missing samples")
     awake = row["state"] == "awake"
     for index, point in enumerate(samples):
-        require(abs(number(point["seconds"]) - index * INTERVAL) < INTERVAL / 4,
-                "unmatched sample timing")
+        require(
+            abs(number(point["seconds"]) - index * INTERVAL) < INTERVAL / 4,
+            "unmatched sample timing",
+        )
         for key in ("available_bytes", "idle_ticks", "total_ticks"):
-            number(point[key], positive=True)
+            count(point[key], positive=True)
+        require(point["idle_ticks"] <= point["total_ticks"], "invalid idle CPU")
+        if index:
+            check_host_delta(samples[index - 1], point)
         require((point["service"] is not None) == awake, "wrong service state")
-        for proc in ("proxy", "service") if awake else ("proxy",):
-            number(point[proc]["rss_bytes"], positive=True)
-            number(point[proc]["cpu_ticks"])
-            number(point[proc]["read_bytes"])
+    if awake:
+        check_processes(point["service"] for point in samples)
     first, last = samples[0], samples[-1]
     duration = last["seconds"] - first["seconds"]
     total = number(last["total_ticks"] - first["total_ticks"], positive=True)
@@ -135,19 +206,29 @@ def summarize_window(row, hz):
 def review(report):
     require(len(report) == len(ORDERS), "missing pairs")
     latencies, windows, peaks = [], [], []
+    last_host = None
     for pair, order in zip(report, ORDERS):
-        require([w["state"] for w in pair["windows"]] == order.split(),
-                "unmatched windows")
-        hz = number(pair["ticks_per_second"], positive=True)
-        windows.extend(summarize_window(row, hz) for row in pair["windows"])
+        require(
+            [w["state"] for w in pair["windows"]] == order.split(), "unmatched windows"
+        )
+        hz = count(pair["ticks_per_second"], positive=True)
+        require(hz == report[0]["ticks_per_second"], "different clock rates")
+        for row in pair["windows"]:
+            windows.append(summarize_window(row, hz))
+            if last_host is not None:
+                check_host_delta(last_host, row["samples"][0])
+            last_host = row["samples"][-1]
         require(pair["workload"] == [DIGEST, DIGEST], "unmatched workload")
-        require(pair["request_statuses"] == [202, 200, 303, 200, 202, 200],
-                "failed request")
-        require(pair["accepted"] == [1, 1] == pair["verified"], "lost job")
-        require(number(pair["failed_requests"]) == 0, "failed request")
+        require(
+            [count(code) for code in pair["request_statuses"]]
+            == [202, 200, 303, 200, 202, 200],
+            "failed request",
+        )
+        for field in ("accepted", "verified"):
+            require([count(receipt) for receipt in pair[field]] == [1, 1], "lost job")
+        require(count(pair["failed_requests"]) == 0, "failed request")
         latencies.append(number(pair["click_to_ready_ms"], positive=True))
-        peaks.append(number(pair["peak_combined_rss_bytes"], positive=True))
-        number(pair["startup_read_bytes"])
+        peaks.append(check_startup(pair))
     latencies.sort()
     return {
         "windows": windows,
@@ -165,8 +246,14 @@ def review(report):
 
 def authorize(plan):
     """Offline checklist only. This harness has no live deployment mode."""
-    for field in ("service_selected", "routing_approved", "rollback_rehearsed",
-                  "checks_during_work", "workload_agreed", "triggers_agreed"):
+    for field in (
+        "service_selected",
+        "routing_approved",
+        "rollback_rehearsed",
+        "checks_during_work",
+        "workload_agreed",
+        "triggers_agreed",
+    ):
         require(plan.get(field) is True, field)
     for field in ("max_p95_ms", "min_savings_bytes", "cycles"):
         number(plan[field], positive=True)
@@ -180,31 +267,47 @@ async def pair(root, order):
     config = configured_service(root, "A", upstream)
     fixture.origin = "http://" + config["listen"]
     config["idle"].update(
-        after_seconds=1, poll_seconds=1,
+        after_seconds=1,
+        poll_seconds=1,
         probe={"type": "http", "url": upstream + "/idle"},
     )
     config["ready"]["deadline_seconds"] = 10
     config["ready"]["absent_probe"] = {
-        "argv": [sys.executable, "-c",
-                 "from pathlib import Path; raise SystemExit(Path('online').exists())"]
+        "argv": [
+            sys.executable,
+            "-c",
+            "from pathlib import Path; raise SystemExit(Path('online').exists())",
+        ]
     }
     for action in ("start", "stop"):
         config[action]["argv"] = [
-            sys.executable, "-c", "from pathlib import Path; import time\n"
-            f"Path('{action}').touch()\n"
-            f"while Path('online').exists() == {action == 'stop'}: time.sleep(0.01)",
+            sys.executable,
+            "-c",
+            (
+                "from pathlib import Path; import time\n"
+                f"Path('{action}').touch()\n"
+                f"while Path('online').exists() == {action == 'stop'}: time.sleep(0.01)"
+            ),
         ]
     write_config(root, [config])
     env = dict(os.environ, XDG_RUNTIME_DIR=str(root))
     result = {
-        "accepted": [], "verified": [], "windows": [], "workload": [],
-        "ticks_per_second": os.sysconf("SC_CLK_TCK"), "request_statuses": [],
+        "accepted": [],
+        "verified": [],
+        "windows": [],
+        "workload": [],
+        "ticks_per_second": os.sysconf("SC_CLK_TCK"),
+        "request_statuses": [],
     }
     statuses = result["request_statuses"]
 
     async def launch():
         return await asyncio.create_subprocess_exec(
-            sys.executable, "-m", "tests.developer_trial", address, cwd=root,
+            sys.executable,
+            "-m",
+            "tests.developer_trial",
+            address,
+            cwd=root,
             env=dict(env, PYTHONPATH=str(Path(__file__).resolve().parents[1])),
         )
 
@@ -240,11 +343,18 @@ async def pair(root, order):
             while not (root / "start").exists():
                 await asyncio.sleep(0.01)
             service = await launch()
-            peak = 0
+            startup = []
             while True:
-                proc = process_sample(service.pid)
-                peak = max(peak, proc["rss_bytes"] + process_sample(proxy.pid)["rss_bytes"])
                 status, text = await fixture.read()
+                elapsed_ms = (time.monotonic() - start) * 1000
+                proc = process_sample(service.pid)
+                startup.append(
+                    {
+                        "service": proc,
+                        "proxy": process_sample(proxy.pid),
+                        "elapsed_ms": elapsed_ms,
+                    }
+                )
                 if (status, text) == (200, APP):
                     break
                 require(status == 503 and 'data-state="starting"' in text, "wake error")
@@ -252,8 +362,13 @@ async def pair(root, order):
             statuses.append(status)
             result.update(
                 failed_requests=sum(code >= 400 for code in statuses),
-                click_to_ready_ms=(time.monotonic() - start) * 1000,
-                peak_combined_rss_bytes=peak,
+                click_to_ready_ms=elapsed_ms,
+                startup=startup,
+                startup_count=len(startup),
+                peak_combined_rss_bytes=max(
+                    point["service"]["rss_bytes"] + point["proxy"]["rss_bytes"]
+                    for point in startup
+                ),
                 startup_read_bytes=proc["read_bytes"],
             )
             await convert()
@@ -277,14 +392,18 @@ async def run():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--review"]:
-        print(json.dumps(review(json.load(sys.stdin)["samples"])))
+        print(
+            json.dumps(review(read_activity_json(sys.stdin.buffer.read())["samples"]))
+        )
     elif sys.argv[1:] == ["--preflight"]:
-        authorize(json.load(sys.stdin))
+        authorize(read_activity_json(sys.stdin.buffer.read()))
         print("Checklist complete. No deployment performed.")
     elif len(sys.argv) == 2 and sys.argv[1].startswith("127.0.0.1:"):
         asyncio.run(worker(sys.argv[1]))
     elif len(sys.argv) != 1:
-        raise SystemExit("Usage: python -m tests.developer_trial [--review | --preflight]")
+        raise SystemExit(
+            "Usage: python -m tests.developer_trial [--review | --preflight]"
+        )
     else:
         observations = asyncio.run(run())
         print(json.dumps({"samples": observations, "summary": review(observations)}))
