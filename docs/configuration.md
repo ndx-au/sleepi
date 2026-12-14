@@ -100,7 +100,11 @@ nonnegative integer `idle_seconds` on standard output or in the HTTP body.
 A result of zero means activity now. The command and endpoint should be
 read-only.
 
-While the service is ready, Sleepi polls for idle activity. It runs the stop
+While the service is ready, Sleepi polls for idle activity. A candidate for
+shutdown triggers a second probe. With the default veto, HTTP activity during
+confirmation defers shutdown even when the request finishes before the
+probe returns. Fence background producers in the stop helper as described
+in [setup](setup.md). Sleepi runs the stop
 command when the current reading is positive and meets the idle threshold,
 the wake interval has elapsed, and the request veto permits shutdown. A
 failed idle probe keeps the service running. Each `sleepi idle ` log entry

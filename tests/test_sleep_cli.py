@@ -30,7 +30,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(outcome=outcome):
                 async with sleep_fixture() as fixture:
-                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.confirm_idle(1800)
                     await fixture.wait_for_pid("A-stop-1-pid")
                     await fixture.wait_view('data-state="stopping"')
 
@@ -114,7 +114,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
                 )
 
             fixture.advance(90 + 85 * 60)
-            (await fixture.next_poll()).set_result(idle(1800))
+            await fixture.confirm_idle(1800)
             await fixture.wait_for_pid("A-stop-1-pid")
             decision = await fixture.decision(5)
             self.assertEqual(
@@ -129,7 +129,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
                 [(303, ORIGINAL)] * 3,
             )
             await asyncio.sleep(2.1)
-            self.assertEqual(fixture.poll_calls, 5)
+            self.assertEqual(fixture.poll_calls, 6)
             self.assertEqual(fixture.counts(), (1, 1))
             fixture.release_stop(1, "success")
             status, page = await fixture.wait_view('data-state="asleep"')
@@ -138,7 +138,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await fixture.read(method="POST"))[0], 503)
             await asyncio.sleep(1.1)
             self.assertEqual(fixture.counts(), (1, 1))
-            self.assertEqual(fixture.poll_calls, 5)
+            self.assertEqual(fixture.poll_calls, 6)
             self.assertEqual(await fixture.submit(seconds=41), (303, ORIGINAL))
             self.assertEqual(await fixture.wait_view(APP), (200, APP))
             self.assertEqual(fixture.counts(), (2, 1))
@@ -174,7 +174,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
                         report["ready_generation"], first["ready_generation"]
                     )
 
-                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.confirm_idle(1800)
                     await fixture.wait_for_pid("A-stop-1-pid")
                     fixture.release_stop(1, "success")
                     await fixture.wait_view('data-state="asleep"')
@@ -192,7 +192,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             await self.assert_defer(fixture, 1, "Service is active now.", 0)
             with self.assertRaises(TimeoutError):
                 await asyncio.wait_for(fixture.polls.get(), 0.4)
-            (await fixture.next_poll()).set_result(idle(1))
+            await fixture.confirm_idle(1)
             await fixture.wait_for_pid("A-stop-1-pid")
             self.assertEqual(
                 (await fixture.decision(2))["remaining_min_awake_seconds"], 0
@@ -214,6 +214,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fixture.decisions(), [])
             self.assertEqual(fixture.counts(), (1, 0))
             current.set_result(idle(1800))
+            (await fixture.next_poll()).set_result(idle(1800))
             await fixture.wait_for_pid("A-stop-1-pid")
             self.assertEqual((await fixture.decision(1))["ready_generation"], 2)
             fixture.release_stop(1, "success")
@@ -221,7 +222,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_stop_checks_readiness_then_retries_on_fresh_poll(self):
         async with sleep_fixture() as fixture:
-            (await fixture.next_poll()).set_result(idle(1800))
+            await fixture.confirm_idle(1800)
             await fixture.wait_for_pid("A-stop-1-pid")
             fixture.allow_readiness.clear()
             fixture.release_stop(1, "fail-ready")
@@ -236,7 +237,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             self.assertIn('data-state="stopping"', (await fixture.read())[1])
             self.assertNotIn("Stop command succeeded", fixture.logs())
             self.assertEqual(fixture.counts(), (0, 1))
-            self.assertEqual(fixture.poll_calls, 1)
+            self.assertEqual(fixture.poll_calls, 2)
             fixture.allow_readiness.set()
             await fixture.wait_view(APP)
             self.assertEqual(
@@ -247,7 +248,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
             (await fixture.next_poll()).set_result(idle(1799))
             self.assertEqual((await fixture.decision(2))["decision"], "defer")
             self.assertEqual(fixture.counts(), (0, 1))
-            (await fixture.next_poll()).set_result(idle(1800))
+            await fixture.confirm_idle(1800)
             await fixture.wait_for_pid("A-stop-2-pid")
             fixture.release_stop(2, "success")
             await fixture.wait_view('data-state="asleep"')
@@ -255,7 +256,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_stop_with_unavailable_upstream_allows_deliberate_wake(self):
         async with sleep_fixture() as fixture:
-            (await fixture.next_poll()).set_result(idle(1800))
+            await fixture.confirm_idle(1800)
             await fixture.wait_for_pid("A-stop-1-pid")
             fixture.release_stop(1, "fail-unavailable")
             status, html = await fixture.wait_view('data-state="unavailable"')
@@ -271,7 +272,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
 
     async def test_stop_launch_failure_is_logged_and_readiness_is_rechecked(self):
         async with sleep_fixture(stop=["./sleepi-test-missing-command"]) as fixture:
-            (await fixture.next_poll()).set_result(idle(1800))
+            await fixture.confirm_idle(1800)
 
             async def rechecked():
                 return fixture.health_calls == 2
@@ -295,7 +296,7 @@ class AutomaticSleepCLI(unittest.IsolatedAsyncioTestCase):
                     if command_probe:
                         pid = await fixture.wait_for_pid("A-probe-pid")
                     else:
-                        (await fixture.next_poll()).set_result(idle(1800))
+                        await fixture.confirm_idle(1800)
                         pid = await fixture.wait_for_pid("A-stop-1-pid")
                     os.kill(pid, 0)
                     fixture.process.send_signal(signal.SIGTERM)

@@ -68,7 +68,7 @@ class SleepIsolationCLI(unittest.IsolatedAsyncioTestCase):
             with self.subTest(peer_first=peer_first):
                 async with sleep_fixture(peer=True, peer_first=peer_first) as fixture:
                     peer = fixture.peer
-                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.confirm_idle(1800)
                     await fixture.wait_for_pid("A-stop-1-pid")
                     await fixture.wait_view('data-state="stopping"')
                     await self.assert_peer_response(peer)
@@ -83,7 +83,7 @@ class SleepIsolationCLI(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("Service 'B': Stop command failed", fixture.logs())
                     await self.assert_peer_response(peer)
                     await self.peer_reports_busy(peer, 3)
-                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.confirm_idle(1800)
                     await fixture.wait_for_pid("A-stop-2-pid")
                     await self.assert_peer_response(peer)
                     fixture.release_stop(2, "success")
@@ -97,12 +97,12 @@ class SleepIsolationCLI(unittest.IsolatedAsyncioTestCase):
             with self.subTest(peer_first=peer_first):
                 async with sleep_fixture(peer=True, peer_first=peer_first) as fixture:
                     peer = fixture.peer
-                    (await fixture.next_poll()).set_result(idle(1800))
+                    await fixture.confirm_idle(1800)
                     await fixture.wait_for_pid("A-stop-1-pid")
                     await fixture.wait_view('data-state="stopping"')
                     await self.assert_peer_response(peer)
                     await self.peer_reports_busy(peer, 1)
-                    (await peer.next_poll()).set_result(idle(1800))
+                    await peer.confirm_idle(1800)
                     await peer.wait_for_pid("B-stop-1-pid")
                     self.assertEqual((await peer.decision(2))["decision"], "eligible")
                     await peer.wait_view('data-state="stopping"')
@@ -118,7 +118,7 @@ class SleepIsolationCLI(unittest.IsolatedAsyncioTestCase):
                     self.assertIn('data-state="stopping"', (await fixture.read())[1])
                     self.assertFalse((fixture.root / "A-stop-1-release").exists())
                     self.assertEqual(fixture.counts(), (0, 1))
-                    self.assertEqual(fixture.poll_calls, 1)
+                    self.assertEqual(fixture.poll_calls, 2)
                     fixture.release_stop(1, "success")
                     await fixture.wait_view('data-state="asleep"')
                     await self.assert_peer_response(peer)
