@@ -1,0 +1,130 @@
+[
+  [
+    0,
+    {
+      "version": "startup.v1",
+      "request_id": "a",
+      "op": "acquire",
+      "service": "a",
+      "memory_bytes": 1073741824,
+      "ttl_ms": 6000
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "a",
+      "status": "granted",
+      "ttl_ms": 6000,
+      "reason": "slot free"
+    }
+  ],
+  [
+    1,
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "op": "acquire",
+      "service": "b",
+      "memory_bytes": 1073741824,
+      "ttl_ms": 6000
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "status": "retry",
+      "retry_ms": 200,
+      "reason": "slot busy"
+    }
+  ],
+  [
+    2,
+    {
+      "version": "startup.v1",
+      "request_id": "a",
+      "op": "release"
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "a",
+      "status": "released"
+    }
+  ],
+  [
+    3,
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "op": "acquire",
+      "service": "b",
+      "memory_bytes": 1073741824,
+      "ttl_ms": 6000
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "status": "granted",
+      "ttl_ms": 6000,
+      "reason": "slot free"
+    }
+  ],
+  [
+    10,
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "op": "acquire",
+      "service": "b",
+      "memory_bytes": 1073741824,
+      "ttl_ms": 6000
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "status": "expired",
+      "reason": "request closed"
+    }
+  ],
+  [
+    11,
+    {
+      "version": "startup.v1",
+      "request_id": "c",
+      "op": "acquire",
+      "service": "c",
+      "memory_bytes": 1073741824,
+      "ttl_ms": 6000
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "c",
+      "status": "granted",
+      "ttl_ms": 6000,
+      "reason": "slot free"
+    }
+  ],
+  [
+    12,
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "op": "release"
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "b",
+      "status": "released"
+    }
+  ],
+  [
+    13,
+    {
+      "version": "startup.v1",
+      "request_id": "c",
+      "op": "release"
+    },
+    {
+      "version": "startup.v1",
+      "request_id": "c",
+      "status": "released"
+    }
+  ]
+]
