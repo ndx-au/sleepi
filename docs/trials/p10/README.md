@@ -39,8 +39,12 @@ invalidates the comparison. The test mutates each of these in isolation.
   starting pages are progress. Any failed workload request aborts the run.
   The result includes the start script, fixture launch, interpreter, application
   readiness and forwarding. It excludes browser rendering. Report nearest-rank
-  p50 and p95 with n=2. Sample combined proxy and worker RSS during startup
-  and record the new worker's disk reads through readiness. Short peaks between
+  p50 and p95 with n=2. Record elapsed time and sample worker and proxy RSS
+  back to back after each response, including the first ready response. Recompute
+  each pair’s peak from the sums at those instants and verify the final worker
+  disk read count. Reject missing samples, noninteger receipts, decreasing
+  cumulative counters or contradictory timing. Older reports without the
+  component samples require a fresh run. Short peaks between
   samples and helper processes are excluded. Shared pages can count twice.
 
 These short observations demonstrate the method only. They cannot predict
