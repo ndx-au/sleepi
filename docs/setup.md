@@ -84,6 +84,10 @@ it cannot open another user's `/run/user` directory. The move section of the
 installed `~/.sleepi/AGENTS.md` says to disable that user unit and rewrite the
 system copies so `sleepi` runs the upstream program directly.
 
+For a group, follow the [installed Compose guide](../share/user-kit/COMPOSE.md).
+The whole-project commands below are safe only for a dedicated single-service
+project with no shared dependencies or unrelated services.
+
 Compose shape. `PROJECT` and `FILE` select one project:
 
 ```sh

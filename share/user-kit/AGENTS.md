@@ -22,6 +22,8 @@ If `command -v sleepi` does not print `__SLEEPI_LAUNCHER__`, add the launcher di
 export PATH="__LOCAL_BIN__:$PATH"
 ```
 
+For a Compose group, read [COMPOSE.md](COMPOSE.md) before registering any actions.
+
 ## Bundled test
 
 Read `__SLEEPI_HOME__/svc/test/AGENTS.md` and follow that trial. Start `__SLEEPI_LAUNCHER__` from any working directory. The test service id is `test`, the front door is `http://127.0.0.1:18766/`, and a passive visit leaves it asleep. Wake it from the page, wait until the upstream is ready, then let the short idle interval stop it once. Run `__SLEEPI_LAUNCHER__ --check` afterward and confirm the counts and saved state did not change.
