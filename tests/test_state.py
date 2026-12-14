@@ -61,7 +61,7 @@ class PersistentState(unittest.TestCase):
             self.addCleanup(path.chmod, 0o600)
             error = self.store.load("A")
         else:
-            with patch.object(
+            with patch(
                 "sleepi.state.os.open", side_effect=PermissionError("denied")
             ):
                 error = self.store.load("A")
