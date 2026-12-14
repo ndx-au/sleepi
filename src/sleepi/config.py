@@ -1,6 +1,7 @@
 """Load and validate service settings shared by check mode and the daemon."""
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,7 +162,11 @@ def _probe(value, label):
 
 
 def _admission(value, label, ready):
-    settings = _object(value, label, {"socket", "memory_bytes", "wait_seconds"})
+    settings = _object(
+        value,
+        label,
+        {"socket", "memory_bytes", "wait_seconds", "destination", "expected_bytes"},
+    )
     path = settings.get("socket")
     if not isinstance(path, str) or not Path(path).is_absolute() or "\0" in path:
         raise ConfigError(f"{label}.socket must be an absolute Unix socket path")
@@ -171,6 +176,18 @@ def _admission(value, label, ready):
     wait = _seconds(
         settings.get("wait_seconds", 30), f"{label}.wait_seconds", minimum=1
     )
+    destination = settings.get("destination")
+    if (
+        not isinstance(destination, str)
+        or not Path(destination).is_absolute()
+        or ".." in Path(destination).parts
+        or "\0" in destination
+        or len(os.fsencode(destination)) > 4096
+    ):
+        raise ConfigError(f"{label}.destination must be an absolute startup directory")
+    expected = settings.get("expected_bytes")
+    if type(expected) is not int or not 1 <= expected < 2**63:
+        raise ConfigError(f"{label}.expected_bytes must be a positive 63-bit integer")
     if wait > 3600:
         raise ConfigError(f"{label}.wait_seconds cannot exceed 3600")
     if "absent_probe" not in ready:
@@ -178,9 +195,9 @@ def _admission(value, label, ready):
     deadline = _seconds(
         ready.get("deadline_seconds"), "ready.deadline_seconds", minimum=1
     )
-    if deadline > 3595:
-        raise ConfigError(f"{label} requires ready.deadline_seconds at most 3595")
-    return Admission(path, memory, wait)
+    if deadline > 55:
+        raise ConfigError(f"{label} requires ready.deadline_seconds at most 55")
+    return Admission(path, memory, wait, destination, expected)
 
 
 def _service(value, label):

@@ -227,24 +227,30 @@ leaves front-door listeners, lifecycle commands and saved state untouched.
 ## Optional startup capacity
 
 Leave `admission` out for ordinary standalone operation. Only add it to a
-service when testing a compatible [startup.v1 provider](decisions/0011-startup-capacity.md).
-The paired trial remains open. For example, this service fragment requests
+service on Linux with a compatible [startup_lease v1 provider](decisions/0011-startup-capacity.md).
+This service fragment requests
 a 1 GiB startup estimate and allows up to 20 seconds in the queue.
 
 ```json
 {
   "admission": {
-    "socket": "/run/example/private/startup.sock",
+    "socket": "/run/example/resource-cop/daemon.sock",
     "memory_bytes": 1073741824,
+    "destination": "/scratch/example",
+    "expected_bytes": 1048576,
     "wait_seconds": 20
   }
 }
 ```
 
-Use a private local socket and a positive byte estimate. Wait defaults to 30
-seconds (1–3600). Configure a truthful `ready.absent_probe` that confirms
+Use the absolute path to the trusted private socket, normally
+`$XDG_RUNTIME_DIR/resource-cop/daemon.sock`. Expand variables yourself. Supply
+positive estimates for peak memory and extra disk use, and an existing local
+startup directory on the destination filesystem. Linux mount IDs must be
+readable in `/proc/self/fdinfo`. Wait defaults to 30 seconds (1–3600).
+A provider ticket expires after 120 seconds and can shorten this wait. Configure a truthful `ready.absent_probe` that confirms
 both upstream and pending launcher are absent and set `ready.deadline_seconds`
-to 1–3595. Include dependencies in both checks. Never use an HTTP error alone
+to 1–55 to fit the 60-second lease with five seconds of margin. Include dependencies in both checks. Never use an HTTP error alone
 to infer absence. Keep start scripts idempotent.
 
 - `sleepi wake SERVICE` requests the configured duration. The front door, TUI
