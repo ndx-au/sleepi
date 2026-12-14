@@ -141,6 +141,7 @@ install_text "$KIT/svc/test/stop.sh" "$ROOT/svc/test/stop.sh" 755
 install_text "$KIT/svc/test/idle.sh" "$ROOT/svc/test/idle.sh" 755
 install_text "$KIT/svc/test/absent.sh" "$ROOT/svc/test/absent.sh" 755
 install_text "$KIT/svc/test/server.py" "$ROOT/svc/test/server.py" 644
+install_text "$KIT/COMPOSE.md" "$ROOT/COMPOSE.md" 644
 
 if [ -e "$ROOT/config.json" ]; then
   echo "preserved: $ROOT/config.json"
