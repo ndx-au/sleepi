@@ -1,6 +1,6 @@
 # Sleepi roadmap
 
-**Next suite work.** Enter P17 for constrained links. Reconcile earlier gates independently. See M8 below.
+**Next suite work.** Enter P19 for the approved [Rust migration](docs/decisions/0015-rust-runtime.md). Existing field gates remain open for cutover.
 
 The [product requirements](PRD.md) define the service contract and operator workflows.
 
@@ -13,6 +13,9 @@ The [product requirements](PRD.md) define the service contract and operator work
 | M4 · Set up services with a local agent | P06–P07, after M1 and M3 | Install for the current user and run the bundled test service on qualified Unix-like platforms. Set up services under two different managers and hand off from user to system scope using the installed notes. |
 | M5 · Qualify developer applications | P08–P10, after P03, P05 and P06 | Operators can sleep an idle application group without interrupting background work and measure whether savings justify the delay. |
 | M6 · Coordinate cold starts | P11, after P08 and P09 | Optional admission limits concurrent starts while preserving standalone operation. |
+| M7 · Integrate NDU | P12–P16 | Verify installer, status, mesh and release gates. |
+| M8 · Constrained links | P17–P18 | Isolate lifecycle decisions and measure portable behavior. |
+| M9 · Native Sleepi | P19–P22 | Independent parity, measurements and reversible release precede import. |
 
 ## P00 · Preview a shutdown decision
 
@@ -331,11 +334,11 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 ## P15 · Python baseline and Rust decision
 
-**M7 entry.** Prepare the harness now. Decide after existing field trials and P12–P14.
+**M7 entry.** Prepare the harness now. Assess cutover after existing field trials and P12–P14.
 
-**Outcome.** Measure idle CPU, RSS, request overhead, streaming correctness, concurrency, wake-to-readiness and install burden. Record a decision comparing continued Python support with a bounded Rust prototype.
+**Outcome.** Measure idle CPU, RSS, request overhead, streaming correctness, concurrency, wake-to-readiness and install burden. Compare Python with the Rust candidate before promoting it.
 
-**Exit gates.** Use matched traces, full regression coverage and failure cases including reboot recovery, admission and active uploads. Separate dependency startup time from application readiness. Require operator review and measured benefit before scheduling any port.
+**Exit gates.** Use matched traces, full regression coverage and failure cases including reboot recovery, admission and active uploads. Separate dependency startup time from application readiness. Require operator review and measured benefit before native cutover.
 
 ### Workslice mappings
 
@@ -346,12 +349,12 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 | [P15-S03](https://github.com/ndx-au/sleepi/issues/83) | Wake-to-readiness timing that separates dependency startup from application readiness | [P15-S01](https://github.com/ndx-au/sleepi/issues/81) |
 | [P15-S04](https://github.com/ndx-au/sleepi/issues/84) | Python install-burden measurement on a disposable user install | [P06-S07](https://github.com/ndx-au/sleepi/issues/38) |
 | [P15-S05](https://github.com/ndx-au/sleepi/issues/85) | Matched-trace failure pack for reboot recovery, admission and active uploads | [P15-S01](https://github.com/ndx-au/sleepi/issues/81), [P15-S02](https://github.com/ndx-au/sleepi/issues/82), [P15-S03](https://github.com/ndx-au/sleepi/issues/83) |
-| [P15-S06](https://github.com/ndx-au/sleepi/issues/86) | Operator Python-vs-Rust decision; no port scheduled without review and measured benefit | [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85); blocked on [P04-S07](https://github.com/ndx-au/sleepi/issues/25), [P10-S03](https://github.com/ndx-au/sleepi/issues/60), [P12-S05](https://github.com/ndx-au/sleepi/issues/75), [P13-S04](https://github.com/ndx-au/sleepi/issues/73), [P14-S04](https://github.com/ndx-au/sleepi/issues/79) |
+| [P15-S06](https://github.com/ndx-au/sleepi/issues/86) | Record the approved Rust direction and evaluate cutover evidence under ADR 0015 | [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85); blocked on [P04-S07](https://github.com/ndx-au/sleepi/issues/25), [P10-S03](https://github.com/ndx-au/sleepi/issues/60), [P12-S05](https://github.com/ndx-au/sleepi/issues/75), [P13-S04](https://github.com/ndx-au/sleepi/issues/73), [P14-S04](https://github.com/ndx-au/sleepi/issues/79) |
 | [P15-S07](https://github.com/ndx-au/sleepi/issues/87) | Independent phase-exit verification of all integrated gates and known-bad controls | [P15-S01](https://github.com/ndx-au/sleepi/issues/81), [P15-S02](https://github.com/ndx-au/sleepi/issues/82), [P15-S03](https://github.com/ndx-au/sleepi/issues/83), [P15-S04](https://github.com/ndx-au/sleepi/issues/84), [P15-S05](https://github.com/ndx-au/sleepi/issues/85), [P15-S06](https://github.com/ndx-au/sleepi/issues/86) |
 
 ## P16 · Public beta qualification
 
-**M7 entry.** P12–P14 and relevant existing platform and service trials. A Rust port is optional.
+**M7 entry.** P12–P14 and relevant existing platform and service trials. Qualify the shipping runtime until P22 clears native cutover.
 
 **Outcome.** Reconcile standalone, user and system setup, boot policy, service manager behavior and actual CLI and wiki examples.
 
@@ -396,7 +399,7 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 
 **Outcome.** Provide a repeatable macOS lifecycle rehearsal with a disposable service, including system sleep, resume, lost network and interrupted shutdown. Capture sanitized CPU, memory, startup and wake latency alongside Linux results.
 
-**Exit gates.** Repeat on approved hosts, record cleanup and preserve missing-platform gaps. If a trial host retires, document the replacement baseline and restart only with approval. Feed evidence into #86 and #87 before deciding on Rust. Retain #94–#96 for beta review.
+**Exit gates.** Repeat on approved hosts, record cleanup and preserve missing-platform gaps. If a trial host retires, document the replacement baseline and restart only with approval. Feed evidence into #86 and #87 before switching the shipping runtime. Retain #94–#96 for beta review.
 
 ### Workslice mappings
 
@@ -405,5 +408,33 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 | [P18-S01](https://github.com/ndx-au/sleepi/issues/100) | Repeatable portable / macOS lifecycle rehearsal harness & scripts with a disposable loopback service (system sleep, resume, lost network, interrupted shutdown, post-run cleanup verification; testable locally with simulated hooks on Linux) | [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85), [P07-S07](https://github.com/ndx-au/sleepi/issues/44); aligns with [P17-S03](https://github.com/ndx-au/sleepi/issues/99) |
 | [P18-S02](https://github.com/ndx-au/sleepi/issues/101) | Sanitized cross-platform evidence capture & Linux baseline comparison report (CPU, memory, startup, wake latency alongside `P15` Linux results), host-retirement / replacement-baseline protocol, and missing-platform gap preservation | [P18-S01](https://github.com/ndx-au/sleepi/issues/100), [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85), [P07-S07](https://github.com/ndx-au/sleepi/issues/44) |
 | [P18-S03](https://github.com/ndx-au/sleepi/issues/102) | Execute repeatable lifecycle rehearsal on live macOS and approved trial hosts, record cleanup, apply replacement-baseline protocol if needed, and preserve remaining platform gaps | [P18-S01](https://github.com/ndx-au/sleepi/issues/100), [P18-S02](https://github.com/ndx-au/sleepi/issues/101), [P17-S03](https://github.com/ndx-au/sleepi/issues/99); blocked on [P07-S08](https://github.com/ndx-au/sleepi/issues/46)–[P07-S10](https://github.com/ndx-au/sleepi/issues/48), [P04-S04](https://github.com/ndx-au/sleepi/issues/22)–[P04-S08](https://github.com/ndx-au/sleepi/issues/26), [P10-S02](https://github.com/ndx-au/sleepi/issues/59)–[P10-S03](https://github.com/ndx-au/sleepi/issues/60) |
-| [P18-S04](https://github.com/ndx-au/sleepi/issues/103) | Feed sanitized portable and field evidence into [P15-S06](https://github.com/ndx-au/sleepi/issues/86) and [P15-S07](https://github.com/ndx-au/sleepi/issues/87) before deciding on Rust, while retaining [P16-S06](https://github.com/ndx-au/sleepi/issues/94)–[P16-S08](https://github.com/ndx-au/sleepi/issues/96) for public-beta review | [P18-S02](https://github.com/ndx-au/sleepi/issues/101), [P18-S03](https://github.com/ndx-au/sleepi/issues/102), [P15-S06](https://github.com/ndx-au/sleepi/issues/86), [P15-S07](https://github.com/ndx-au/sleepi/issues/87); blocked on live host trials and operator decision |
+| [P18-S04](https://github.com/ndx-au/sleepi/issues/103) | Feed sanitized portable and field evidence into [P15-S06](https://github.com/ndx-au/sleepi/issues/86) and [P15-S07](https://github.com/ndx-au/sleepi/issues/87) before switching the shipping runtime, while retaining [P16-S06](https://github.com/ndx-au/sleepi/issues/94)–[P16-S08](https://github.com/ndx-au/sleepi/issues/96) for public-beta review | [P18-S02](https://github.com/ndx-au/sleepi/issues/101), [P18-S03](https://github.com/ndx-au/sleepi/issues/102), [P15-S06](https://github.com/ndx-au/sleepi/issues/86), [P15-S07](https://github.com/ndx-au/sleepi/issues/87); blocked on live host trials and operator decision |
 | [P18-S05](https://github.com/ndx-au/sleepi/issues/104) | Independent phase-exit verification of all integrated P18 gates and known-bad controls | [P18-S01](https://github.com/ndx-au/sleepi/issues/100)–[P18-S04](https://github.com/ndx-au/sleepi/issues/103) |
+
+## M9 · Native Sleepi
+
+Compose issues at phase entry. Use ADR 0015 for scope and retain the existing operator trials. Run Rust builds on the designated Debian proxy, serializing jobs per host. Defer expensive checks if it is unavailable. No live workload changes or release promotion without operator approval.
+
+## P19 · Freeze the Python contract
+
+**M9 entry.** Start from the verified M8 reference and P15 harness. Inventory all public commands, endpoints, configuration versions, hooks, service files, local state and upgrade behavior. Add the MIT Rust package alongside Python with the suite toolchain.
+
+**Exit gates.** Replay deterministic traces against Python twice and compare normalized output. Prove the comparison rejects a changed exit code, dropped body byte, premature stop and duplicate wake. Record cold and warm baselines and fixture provenance.
+
+## P20 · Native policy and lifecycle engine
+
+**M9 entry.** P19. Port configuration, policy, activity signals, scheduling, command adapters, admission, eligibility, persistence and recovery. Isolate time and external effects behind testable interfaces.
+
+**Exit gates.** Compare ordered actions and stored state with Python across concurrent requests, cancellation races, restart, failed probes, lost capacity, active transfers and telemetry expiry. Verify one wake per burst, no premature stop and safe recovery from partial writes.
+
+## P21 · Native interfaces and supervision
+
+**M9 entry.** P20. Deliver operator commands, HTTP proxy, streaming, dashboard, TUI, setup, demo, passive snapshots, mesh summaries and service integration. Keep installation opt-in for comparisons.
+
+**Exit gates.** Exercise all P19 contracts end to end, including backpressure, disconnects, malformed inputs and unavailable providers. Compare real response bytes and service effects. Demonstrate a clean install and demo on a host without Python and preserve existing configuration.
+
+## P22 · Differential qualification and reversible alpha
+
+**M9 entry.** P21. Reuse P15–P18 evidence and retain operator-only gates. Measure matched CPU, RSS, startup, wake latency, throughput and installation cost on the same hardware. Publish sanitized platform results and document regressions.
+
+**Exit gates.** Require independent review of contract differences, real platform evidence, a successful upgrade and rollback rehearsal including state restoration, and explicit operator acceptance. Coordinate native alpha packaging with NDU. Preserve the reference tag and migration notes. Hand off the tested revision for workspace import only after these gates pass.

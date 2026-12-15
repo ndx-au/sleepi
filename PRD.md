@@ -4,7 +4,7 @@ Sleepi lets developers and home-lab operators reclaim resources from occasionall
 
 ## Operator and visitor experience
 
-- A supervisor can start the persistent Python process across host reboots. One configuration file can describe several independently managed services. P06 defines the user and system configuration layout below. A Rust port can be considered after field experience.
+- A supervisor can start the persistent Python process across host reboots. One configuration file can describe several independently managed services. P06 defines the user and system configuration layout below. The [Rust migration](docs/decisions/0015-rust-runtime.md) is approved. Python-specific packaging and demo instructions describe the reference release until native cutover. The replacement must preserve those workflows without requiring Python on the target.
 - Sleepi owns each service’s front door throughout the sleep/wake cycle and forwards traffic to a separately bound upstream while ready.
 - During setup, the operator or local agent identifies what counts as meaningful activity and encodes it as a command or HTTP probe. An application can expose its last activity and account for background jobs.
 - After the configured idle period, Sleepi may invoke the service’s teardown routine. While asleep, the front door serves a generic page. Visiting it or attempting a phone sync leaves the service asleep. A visitor explicitly clicks the wake control. While startup runs, the page reports progress until the upstream is ready.
