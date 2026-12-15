@@ -1,0 +1,28 @@
+name: Suite wheel
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/dev-utils-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install dist/*.whl
+          (cd "$RUNNER_TEMP" && sleepi --help)
+      - if: runner.os == 'Linux'
+        run: python -m unittest discover
