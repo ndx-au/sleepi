@@ -435,6 +435,16 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 
 **Exit gates.** Compare ordered actions and stored state with Python across concurrent requests, cancellation races, restart, failed probes, lost capacity, active transfers and telemetry expiry. Verify one wake per burst, no premature stop and safe recovery from partial writes.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P20-S01](https://github.com/ndx-au/sleepi/issues/108) | Port configuration discovery/validation/defaults, activity probes, shutdown policy, and testable time/effect interfaces to Rust | [P19-S03](https://github.com/ndx-au/sleepi/issues/107) (P19 exit review must pass) |
+| [P20-S02](https://github.com/ndx-au/sleepi/issues/109) | Port durable state persistence, directory locking, boot identity, restart recovery, and partial-write safety to Rust | [P20-S01](https://github.com/ndx-au/sleepi/issues/108) |
+| [P20-S03](https://github.com/ndx-au/sleepi/issues/110) | Port command adapters, startup capacity admission, cancellation eligibility, and lifecycle scheduling engine to Rust | [P20-S01](https://github.com/ndx-au/sleepi/issues/108), [P20-S02](https://github.com/ndx-au/sleepi/issues/109) |
+| [P20-S04](https://github.com/ndx-au/sleepi/issues/111) | Differential comparison of ordered actions and stored state between Python (`2bf28fc`) and Rust across concurrent requests, cancellation races, restart, failed probes, lost capacity, active transfers, and telemetry expiry; verify one wake per burst, no premature stop, and partial-write recovery | [P20-S01](https://github.com/ndx-au/sleepi/issues/108), [P20-S02](https://github.com/ndx-au/sleepi/issues/109), [P20-S03](https://github.com/ndx-au/sleepi/issues/110), [P19-S02](https://github.com/ndx-au/sleepi/issues/106) |
+| [P20-S05](https://github.com/ndx-au/sleepi/issues/112) | Independent phase-exit verification of all integrated P20 gates and known-bad controls | [P20-S01](https://github.com/ndx-au/sleepi/issues/108), [P20-S02](https://github.com/ndx-au/sleepi/issues/109), [P20-S03](https://github.com/ndx-au/sleepi/issues/110), [P20-S04](https://github.com/ndx-au/sleepi/issues/111) |
+
 ## P21 · Native interfaces and supervision
 
 **M9 entry.** P20. Deliver operator commands, HTTP proxy, streaming, dashboard, TUI, setup, demo, passive snapshots, mesh summaries and service integration. Keep installation opt-in for comparisons.
