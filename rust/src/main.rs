@@ -1,9 +1,6 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    eprintln!(
-        "sleepi native runtime scaffolding ({}); Python remains the active runtime during M9.",
-        sleepi::CRATE_VERSION
-    );
-    ExitCode::from(1)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    sleepi::cli::run_cli(&args)
 }
