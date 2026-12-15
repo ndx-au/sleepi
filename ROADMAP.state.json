@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-15T10:39:54Z",
-  "roadmapSha256": "e6059ba102b638db47d7709a40bb3289795ab36cd1a5e3779fe617bac0c4910f",
+  "reconciledAt": "2026-12-15T11:00:20Z",
+  "roadmapSha256": "f9f17a6d1d80791a53dc5245551e2f2f6260d50684b74486260ff2f907467830",
   "phases": {
     "P00": {
       "complete": true,
@@ -1846,13 +1846,59 @@
     },
     "P22": {
       "complete": false,
-      "status": "unplanned",
-      "requiredSlices": [],
-      "flags": [
-        "Missing mappings"
+      "status": "in_progress",
+      "requiredSlices": [
+        {
+          "id": "P22-S01",
+          "number": 117,
+          "url": "https://github.com/ndx-au/sleepi/issues/117",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-15T10:59:28Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P22-S02",
+          "number": 118,
+          "url": "https://github.com/ndx-au/sleepi/issues/118",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-15T10:59:39Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P22-S03",
+          "number": 119,
+          "url": "https://github.com/ndx-au/sleepi/issues/119",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-15T10:59:51Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": false,
+          "phaseExitPassed": false
+        },
+        {
+          "id": "P22-S04",
+          "number": 120,
+          "url": "https://github.com/ndx-au/sleepi/issues/120",
+          "state": "OPEN",
+          "stateReason": null,
+          "updatedAt": "2026-12-15T11:00:01Z",
+          "evidence": [],
+          "blockingEvidence": [],
+          "phaseExitReview": true,
+          "phaseExitPassed": false
+        }
       ]
     }
   },
-  "reconciledAtUtc": "2026-12-15T10:58:00Z",
-  "reconciled_at_utc": "2026-12-15T10:58:00Z"
+  "reconciledAtUtc": "2026-12-15T11:00:20Z",
+  "reconciled_at_utc": "2026-12-15T11:00:20Z"
 }
