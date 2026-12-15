@@ -2,7 +2,7 @@
 
 This ledger tracks the [P16 · Public beta qualification](../ROADMAP.md#p16--public-beta-qualification) exit gates and the [PRD public-beta checklist](../PRD.md#ndu-suite-extension--approved-scope).
 
-**Publication posture:** Repository visibility and public-beta publication remain **unchanged** (private, no release or public announcement) pending an explicit later decision outside P16.
+**Publication posture:** Sleepi’s source repository is public and its published releases are tagged as alpha prereleases. Public-beta qualification still requires the platform, operator trial, and independent review gates below.
 
 **Hard rule:** Lab and disposable fixture passes are labeled **Pass (lab/fixture)** and **never** substitute for completed operator, household, or live non-Linux platform trials.
 
@@ -30,4 +30,4 @@ This ledger tracks the [P16 · Public beta qualification](../ROADMAP.md#p16--pub
 | Security posture | Pass (in-repo) | Loopback-only defaults (`127.0.0.1`), `0700`/`0600` state/config permissions, advisory state locking, fail-closed JSON/probe validation, no default network/mesh listener. |
 | Anonymous standalone install | Pass (lab/fixture) | `scripts/install-user.sh` and `python -m pip install .` succeed without GitHub CLI authentication or a sibling NDU checkout. |
 | Private data & history scan | **Gap (history review)** | The initial scan found no secrets or tokens in tracked files. The init CLI regression now reads the vendored [NDU summary fixture](mesh/summary-v1/pinned-ndu-summary.json) from this repository. The full Git history review remains pending. |
-| Repository visibility & release | Unchanged | Held private; no public-beta release or announcement. |
+| Repository visibility & release | Public source; beta qualification open | GitHub lists v0.1.0-alpha.1 through v0.1.0-alpha.3 as prereleases. The P16 exit review and operator decision still gate beta qualification. |
