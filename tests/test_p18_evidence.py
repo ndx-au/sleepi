@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 import unittest
 
 from .p18_evidence import (
@@ -19,38 +21,9 @@ from .p18_rehearsal import run_rehearsal
 
 
 def _sample_p15_report() -> dict[str, object]:
-    """Minimal valid P15 baseline structure matching tests/p15_baseline.py schema."""
-    return {
-        "schema_version": "p15-baseline-v1",
-        "revision": "180d67f",
-        "environment": {"platform": "linux", "loopback_only": True},
-        "s01_resource_and_overhead": {
-            "pairs": [
-                {
-                    "summary": {
-                        "awake": {
-                            "daemon_own_cpu_ticks": 4,
-                            "host_idle_cpu_pct": 98.5,
-                            "daemon_rss_bytes": 24 * 1024 * 1024,
-                            "daemon_pss_bytes": 18 * 1024 * 1024,
-                        },
-                        "asleep": {
-                            "daemon_own_cpu_ticks": 1,
-                            "host_idle_cpu_pct": 99.1,
-                            "daemon_rss_bytes": 22 * 1024 * 1024,
-                            "daemon_pss_bytes": 16 * 1024 * 1024,
-                        },
-                    }
-                }
-            ]
-        },
-        "s03_wake_to_readiness": {
-            "summary": {
-                "application_readiness_ms": {"p50_ms": 12.4, "p95_ms": 18.2},
-                "end_to_end_wait_ms": {"p50_ms": 19.7, "p95_ms": 27.5},
-            }
-        },
-    }
+    """Sanitized projection of actual P15 CLI output at the recorded revision."""
+    fixture = Path(__file__).with_name("fixtures") / "p18" / "p15-baseline-v1-projection.json"
+    return json.loads(fixture.read_text(encoding="utf-8"))
 
 
 class P18EvidenceTests(unittest.IsolatedAsyncioTestCase):
@@ -69,10 +42,38 @@ class P18EvidenceTests(unittest.IsolatedAsyncioTestCase):
         comp = report["linux_baseline_comparison"]
         self.assertIn("cpu", comp)
         self.assertIn("memory", comp)
-        self.assertIn("startup_latency_ms", comp)
-        self.assertIn("wake_latency_ms", comp)
+        self.assertEqual(
+            comp["startup_latency_ms"],
+            {"rehearsal_front_door_ms": rehearsal["metrics"]["startup_latency_ms"]},
+        )
+        self.assertEqual(
+            comp["wake_latency_ms"],
+            {
+                "p15_front_door_wait_p50_ms": p15_summary["timing_p50_ms"]["end_to_end_wait_ms"],
+                "rehearsal_health_response_ms": rehearsal["metrics"]["wake_latency_ms"],
+                "matched_workload": False,
+            },
+        )
+        self.assertEqual(report["runtime_decision_gate"]["visibility_posture"], "unverified")
         self.assertEqual(report["runtime_decision_gate"]["target_issues"], [86, 87])
         self.assertEqual(report["runtime_decision_gate"]["retained_beta_issues"], [94, 95, 96])
+
+    def test_p15_extractor_uses_recorded_producer_fields(self):
+        producer_report = _sample_p15_report()
+        pair = producer_report["s01_resource_and_overhead"]["pairs"][0]["summary"]
+        timings = producer_report["s03_wake_to_readiness"]["summary"]
+        extracted = extract_p15_baseline_summary(producer_report)
+        self.assertEqual(extracted["revision"], producer_report["revision"])
+        self.assertEqual(extracted["cpu"]["awake_daemon_own_cpu_ticks"], pair["awake_daemon_own_cpu_ticks"])
+        self.assertEqual(extracted["memory"]["asleep_daemon_rss_bytes"], pair["asleep_daemon_rss_bytes"])
+        self.assertEqual(
+            extracted["timing_p50_ms"]["application_readiness_ms"],
+            timings["application_readiness_ms"]["p50_ms"],
+        )
+
+        del pair["awake_daemon_own_cpu_ticks"]
+        with self.assertRaisesRegex(EvidenceError, "malformed P15 resource pair"):
+            extract_p15_baseline_summary(producer_report)
 
     def test_known_bad_unsanitized_evidence_controls(self):
         """Known-bad control: non-loopback IP, hostname, token, or email fails sanitization."""

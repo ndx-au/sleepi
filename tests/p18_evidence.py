@@ -148,27 +148,39 @@ def validate_evidence_report(report: dict[str, Any]) -> None:
 
 def extract_p15_baseline_summary(p15_report: dict[str, Any]) -> dict[str, Any]:
     """Extract sanitized CPU, memory, startup, and wake metrics from a P15 report."""
-    s01 = p15_report["s01_resource_and_overhead"]
-    pair = s01["pairs"][0]["summary"]
-    s03 = p15_report["s03_wake_to_readiness"]["summary"]
-    return {
-        "schema_version": p15_report["schema_version"],
-        "revision": p15_report["revision"],
-        "platform": p15_report["environment"]["platform"],
-        "cpu": {
-            "awake_daemon_own_cpu_ticks": pair["awake"]["daemon_own_cpu_ticks"],
-            "asleep_daemon_own_cpu_ticks": pair["asleep"]["daemon_own_cpu_ticks"],
-            "awake_host_idle_cpu_pct": pair["awake"]["host_idle_cpu_pct"],
-        },
-        "memory": {
-            "awake_daemon_rss_bytes": pair["awake"]["daemon_rss_bytes"],
-            "awake_daemon_pss_bytes": pair["awake"].get("daemon_pss_bytes"),
-            "asleep_daemon_rss_bytes": pair["asleep"]["daemon_rss_bytes"],
-            "asleep_daemon_pss_bytes": pair["asleep"].get("daemon_pss_bytes"),
-        },
-        "startup_latency_ms": s03["application_readiness_ms"]["p50_ms"],
-        "wake_latency_ms": s03["end_to_end_wait_ms"]["p50_ms"],
-    }
+    if not isinstance(p15_report, dict) or p15_report.get("schema_version") != "p15-baseline-v1":
+        raise EvidenceError("expected a p15-baseline-v1 report")
+    try:
+        pair = p15_report["s01_resource_and_overhead"]["pairs"][0]["summary"]
+        stages = p15_report["s03_wake_to_readiness"]["summary"]
+        return {
+            "schema_version": p15_report["schema_version"],
+            "revision": p15_report["revision"],
+            "platform": p15_report["environment"]["platform"],
+            "cpu": {
+                key: pair[key]
+                for key in (
+                    "awake_daemon_own_cpu_ticks",
+                    "asleep_daemon_own_cpu_ticks",
+                    "awake_host_idle_cpu_pct",
+                )
+            },
+            "memory": {
+                key: pair[key]
+                for key in (
+                    "awake_daemon_rss_bytes",
+                    "awake_daemon_pss_bytes",
+                    "asleep_daemon_rss_bytes",
+                    "asleep_daemon_pss_bytes",
+                )
+            },
+            "timing_p50_ms": {
+                key: stages[key]["p50_ms"]
+                for key in ("dependency_startup_ms", "application_readiness_ms", "end_to_end_wait_ms")
+            },
+        }
+    except (KeyError, IndexError, TypeError) as exc:
+        raise EvidenceError("missing or malformed P15 resource pair or wake stage summary") from exc
 
 
 def build_comparison_report(
@@ -223,12 +235,12 @@ def build_comparison_report(
                 "rehearsal_max_rss_bytes": rehearsal_metrics["max_rss_bytes"],
             },
             "startup_latency_ms": {
-                "p15_linux_p50_ms": p15_summary["startup_latency_ms"],
-                "rehearsal_ms": rehearsal_metrics["startup_latency_ms"],
+                "rehearsal_front_door_ms": rehearsal_metrics["startup_latency_ms"],
             },
             "wake_latency_ms": {
-                "p15_linux_p50_ms": p15_summary["wake_latency_ms"],
-                "rehearsal_ms": rehearsal_metrics["wake_latency_ms"],
+                "p15_front_door_wait_p50_ms": p15_summary["timing_p50_ms"]["end_to_end_wait_ms"],
+                "rehearsal_health_response_ms": rehearsal_metrics["wake_latency_ms"],
+                "matched_workload": False,
             },
         },
         "platform_gaps": {
@@ -246,7 +258,7 @@ def build_comparison_report(
             "retained_beta_issues": [94, 95, 96],
             "decision_ready": False,
             "live_host_evidence_refs": [],
-            "visibility_posture": "private",
+            "visibility_posture": "unverified",
         },
     }
     validate_evidence_report(report)
@@ -261,8 +273,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="Optional output path")
     args = parser.parse_args()
 
-    p15_raw = json.loads(args.p15_json.read_text(encoding="utf-8"))
-    p15_summary = extract_p15_baseline_summary(p15_raw)
+    try:
+        p15_raw = json.loads(args.p15_json.read_text(encoding="utf-8"))
+        p15_summary = extract_p15_baseline_summary(p15_raw)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"P18 evidence: {exc}\n")
     rehearsal = asyncio.run(run_rehearsal(mode="simulated"))
     report = build_comparison_report(rehearsal, p15_summary)
     text = json.dumps(report, indent=2)
