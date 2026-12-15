@@ -18,6 +18,7 @@ sleepi = "sleepi.cli:main"
 "share/sleepi/decisions" = [
     "docs/decisions/0011-startup-capacity.md",
     "docs/decisions/0012-local-status-and-cancel.md",
+    "docs/decisions/0013-first-run-init-without-workload.md",
 ]
 "share/sleepi" = [
     "docs/startup-v1.json",
@@ -37,4 +38,16 @@ sleepi = "sleepi.cli:main"
     "docs/ops-man/local-status-v1/stale-cancel-identity.json",
     "docs/ops-man/local-status-v1/stale-cancel-generation.json",
     "docs/ops-man/local-status-v1/stale-cancel-expired.json",
+]
+"share/sleepi/user-kit" = [
+    "share/user-kit/AGENTS.md",
+    "share/user-kit/COMPOSE.md",
+]
+"share/sleepi/user-kit/svc/test" = [
+    "share/user-kit/svc/test/AGENTS.md",
+    "share/user-kit/svc/test/absent.sh",
+    "share/user-kit/svc/test/idle.sh",
+    "share/user-kit/svc/test/server.py",
+    "share/user-kit/svc/test/start.sh",
+    "share/user-kit/svc/test/stop.sh",
 ]
