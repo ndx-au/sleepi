@@ -26,3 +26,9 @@ status and front door. The P15 end-to-end wake median uses a staged service and
 checks the expected proxied response, while the P18 wake observation ends at
 the first successful proxied health response. The report lists these values
 with their own boundaries and makes no matched wake comparison.
+
+Reject and regenerate an input report when a required metric is missing or
+malformed. P15 tick and byte counts are nonnegative integers, with null allowed
+for unavailable PSS. CPU percentage stays between zero and 100. Timing values
+are finite and nonnegative. The P18 CLI validates this data before writing its
+report.

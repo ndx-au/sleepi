@@ -5,6 +5,9 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from .p18_evidence import (
@@ -75,10 +78,65 @@ class P18EvidenceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(EvidenceError, "malformed P15 resource pair"):
             extract_p15_baseline_summary(producer_report)
 
+    def test_cli_rejects_malformed_p15_metrics_without_output(self):
+        inputs = (
+            ("awake_daemon_own_cpu_ticks", "2001:db8::1"),
+            ("awake_daemon_own_cpu_ticks", -1),
+            ("awake_daemon_own_cpu_ticks", float("inf")),
+            ("asleep_daemon_own_cpu_ticks", True),
+            ("awake_host_idle_cpu_pct", 101),
+            ("awake_daemon_rss_bytes", 1.5),
+        )
+        with TemporaryDirectory() as temp:
+            input_path = Path(temp) / "baseline.json"
+            output_path = Path(temp) / "report.json"
+            for key, value in inputs:
+                with self.subTest(key=key, value=value):
+                    source = _sample_p15_report()
+                    source["s01_resource_and_overhead"]["pairs"][0]["summary"][key] = value
+                    input_path.write_text(json.dumps(source), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-m", "tests.p18_evidence",
+                         "--p15-json", str(input_path), "--out", str(output_path)],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("P18 evidence:", result.stderr)
+                    self.assertIn(key, result.stderr)
+                    self.assertFalse(output_path.exists())
+
+    async def test_report_validator_rejects_metrics_changed_after_capture(self):
+        report = build_comparison_report(
+            await run_rehearsal(mode="simulated"),
+            extract_p15_baseline_summary(_sample_p15_report()),
+        )
+        for bad_value in (False, 1.5, -1, float("inf")):
+            with self.subTest(value=bad_value):
+                invalid = copy.deepcopy(report)
+                measures = invalid["linux_baseline_comparison"]
+                measures["cpu"]["p15_linux_awake_ticks"] = bad_value
+                with self.assertRaisesRegex(EvidenceError, "p15_linux_awake_ticks"):
+                    validate_evidence_report(invalid)
+
+                measures["cpu"]["p15_linux_awake_ticks"] = 0
+                measures["p15_linux_baseline"]["cpu"]["awake_daemon_own_cpu_ticks"] = bad_value
+                with self.assertRaisesRegex(EvidenceError, "awake_daemon_own_cpu_ticks"):
+                    validate_evidence_report(invalid)
+
+        invalid = copy.deepcopy(report)
+        invalid["linux_baseline_comparison"]["cpu"]["p15_linux_awake_ticks"] = 42
+        with self.assertRaisesRegex(EvidenceError, "does not match"):
+            validate_evidence_report(invalid)
+
     def test_known_bad_unsanitized_evidence_controls(self):
         """Known-bad control: non-loopback IP, hostname, token, or email fails sanitization."""
         for bad_payload in (
             {"endpoint": "http://192.168.1.50:8080"},
+            {"endpoint": "http://[2001:db8::1]:8080"},
+            {"note": "endpoint fe80::2%eth0."},
+            {"2001:db8::1": "peer"},
             {"peer": "frodo.lan"},
             {"hostname": "my-macbook"},
             {"auth": "gho_secretToken123456"},
@@ -89,6 +147,9 @@ class P18EvidenceTests(unittest.IsolatedAsyncioTestCase):
 
         # Loopback-only is allowed.
         validate_sanitized_payload({"endpoint": "http://127.0.0.1:8080"})
+        validate_sanitized_payload({"endpoint": "http://[::1]:8080"})
+        validate_sanitized_payload({"endpoint": "http://[::ffff:127.0.0.1]:8080"})
+        validate_sanitized_payload({"note": "fixture::cleanup elapsed: 01:02:03"})
 
     async def test_known_bad_platform_gap_overclaim_controls(self):
         """Known-bad control: classifying Linux/fixture or unexecuted platform as live pass fails."""
