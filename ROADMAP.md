@@ -320,6 +320,15 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 **Exit gates.** Verify absent and stale providers remain unknown. Inject a failed peer during a transfer and a cold start. No new listeners by default and no remote wake, cancel or sleep path.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P14-S01](https://github.com/ndx-au/sleepi/issues/76) | Versioned opt-in aggregate awake/asleep counts without names, ports, URLs, queue contents or actions | [P13-S04](https://github.com/ndx-au/sleepi/issues/73) (P13 exit review must pass); NDU `09d0941` fixtures |
+| [P14-S02](https://github.com/ndx-au/sleepi/issues/77) | Explicit opt-in meshd publication; absent and stale remain unknown; no new listeners by default | [P14-S01](https://github.com/ndx-au/sleepi/issues/76) |
+| [P14-S03](https://github.com/ndx-au/sleepi/issues/78) | Failed peer during transfer and cold start; proxy and admission independence; no remote wake, cancel or sleep | [P14-S01](https://github.com/ndx-au/sleepi/issues/76), [P14-S02](https://github.com/ndx-au/sleepi/issues/77) |
+| [P14-S04](https://github.com/ndx-au/sleepi/issues/79) | Independent phase-exit verification of all integrated gates and known-bad controls | [P14-S01](https://github.com/ndx-au/sleepi/issues/76), [P14-S02](https://github.com/ndx-au/sleepi/issues/77), [P14-S03](https://github.com/ndx-au/sleepi/issues/78) |
+
 ## P15 · Python baseline and Rust decision
 
 **M7 entry.** Prepare the harness now. Decide after existing field trials and P12–P14.
