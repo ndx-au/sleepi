@@ -15,8 +15,9 @@ use crate::init::{WIKI_URL, print_init_guide, print_init_help, run_demo_upstream
 use crate::mesh::summary_document_from_rows;
 use crate::policy::{ShutdownObservations, decide_shutdown};
 use crate::sockets::{
-    operator_cancel, operator_snapshot, operator_wake, read_live_status_frame,
-    service_config_digest, socket_dir, status_socket_path,
+    operator_bound_action, operator_cancel, operator_snapshot, operator_wake,
+    read_live_status_frame, service_config_digest, socket_dir, status_socket_path,
+    valid_operator_identity,
 };
 use crate::traits::{Clock, SystemClock};
 use crate::tui::run_tui;
@@ -43,10 +44,12 @@ pub enum Command {
     Wake {
         service_id: String,
         config: Option<PathBuf>,
+        instance: Option<String>,
     },
     Cancel {
         service_id: String,
         config: Option<PathBuf>,
+        target: Option<(String, String, u64)>,
     },
     Tui {
         config: Option<PathBuf>,
@@ -120,6 +123,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     let mut check = false;
     let mut listen: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
+    let (mut instance, mut wait_identity, mut wait_generation) = (None, None, None);
 
     let mut i = 0;
     while i < args.len() {
@@ -148,6 +152,20 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                     .ok_or_else(|| "sleepi: error: --listen requires a value".to_string())?;
                 listen = Some(val.clone());
             }
+            flag @ ("--daemon-instance" | "--wait-identity" | "--wait-generation") => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| format!("sleepi: error: {flag} requires a value"))?;
+                let destination = match flag {
+                    "--daemon-instance" => &mut instance,
+                    "--wait-identity" => &mut wait_identity,
+                    _ => &mut wait_generation,
+                };
+                if destination.replace(value.clone()).is_some() {
+                    return Err(format!("sleepi: error: duplicate {flag}"));
+                }
+            }
             other if other.starts_with('-') => {
                 return Err(format!("sleepi: error: unrecognized arguments: {other}"));
             }
@@ -159,6 +177,22 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     }
 
     let config = configs.pop();
+
+    if instance
+        .as_deref()
+        .is_some_and(|id| !valid_operator_identity(id))
+        || wait_identity
+            .as_deref()
+            .is_some_and(|id| !valid_operator_identity(id))
+    {
+        return Err("sleepi: error: invalid operator identity".into());
+    }
+    match positionals.first().map(String::as_str) {
+        Some("cancel") => {}
+        Some("wake") if wait_identity.is_none() && wait_generation.is_none() => {}
+        _ if instance.is_none() && wait_identity.is_none() && wait_generation.is_none() => {}
+        _ => return Err("sleepi: error: action binding flags require wake or cancel".into()),
+    }
 
     if positionals.is_empty() {
         if listen.is_some() {
@@ -206,15 +240,33 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
             Ok(Command::Wake {
                 service_id: positionals[1].clone(),
                 config,
+                instance,
             })
         }
         "cancel" => {
             if positionals.len() != 2 {
                 return Err("sleepi: error: cancel requires exactly one service id".to_string());
             }
+            let target = match (instance, wait_identity, wait_generation) {
+                (None, None, None) => None,
+                (Some(instance), Some(identity), Some(generation)) => {
+                    let generation = generation
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or("sleepi: error: invalid wait generation")?;
+                    Some((instance, identity, generation))
+                }
+                _ => {
+                    return Err(
+                        "sleepi: error: bound cancel requires all three identity flags".into(),
+                    );
+                }
+            };
             Ok(Command::Cancel {
                 service_id: positionals[1].clone(),
                 config,
+                target,
             })
         }
         "tui" => {
@@ -415,7 +467,11 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 }
             }
         }
-        Command::Wake { service_id, config } => {
+        Command::Wake {
+            service_id,
+            config,
+            instance,
+        } => {
             let Ok((_, services)) = load_or_diagnose(config.as_deref()) else {
                 return ExitCode::from(1);
             };
@@ -423,7 +479,17 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 eprintln!("sleepi: unknown service: {service_id}");
                 return ExitCode::from(1);
             };
-            match operator_wake(svc, &socket_dir(), svc.min_awake_seconds) {
+            let result = if let Some(instance) = instance {
+                operator_bound_action(
+                    svc,
+                    &socket_dir(),
+                    &json!({"op": "wake-bound-v1",
+                    "daemon_instance": instance, "seconds": svc.min_awake_seconds}),
+                )
+            } else {
+                operator_wake(svc, &socket_dir(), svc.min_awake_seconds)
+            };
+            match result {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("sleepi: wake failed: {e}");
@@ -431,7 +497,11 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 }
             }
         }
-        Command::Cancel { service_id, config } => {
+        Command::Cancel {
+            service_id,
+            config,
+            target,
+        } => {
             let Ok((_, services)) = load_or_diagnose(config.as_deref()) else {
                 return ExitCode::from(1);
             };
@@ -439,7 +509,17 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 eprintln!("sleepi: unknown service: {service_id}");
                 return ExitCode::from(1);
             };
-            match operator_cancel(svc, &socket_dir()) {
+            let result = if let Some((instance, identity, generation)) = target {
+                operator_bound_action(
+                    svc,
+                    &socket_dir(),
+                    &json!({"op": "cancel-bound-v1",
+                    "daemon_instance": instance, "wait_identity": identity, "wait_generation": generation}),
+                )
+            } else {
+                operator_cancel(svc, &socket_dir())
+            };
+            match result {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("sleepi: cancel failed: {e}");

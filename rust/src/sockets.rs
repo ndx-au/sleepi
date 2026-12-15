@@ -160,19 +160,19 @@ pub fn operator_rpc(sock_path: &Path, request: &Value) -> Result<Value, String> 
 }
 
 /// Build an unreachable `local-status-v1` row when `<hash>.op` cannot be reached.
-pub fn unreachable_status_row(service: &ServiceConfig, now_ns: u64) -> Value {
+pub fn unreachable_status_row(service: &ServiceConfig, _now_ns: u64) -> Value {
     json!({
-        "schema": LOCAL_STATUS_SCHEMA,
+        "schema": Value::Null,
         "id": service.id,
         "state": "unreachable",
-        "reason": "daemon is unreachable",
-        "lifecycle_reason": "daemon is unreachable",
+        "reason": "daemon unreachable",
+        "lifecycle_reason": Value::Null,
         "decision_reason": Value::Null,
         "remaining_min_awake_seconds": Value::Null,
         "min_awake_seconds": service.min_awake_seconds,
         "can_wake": false,
         "daemon_instance": Value::Null,
-        "observed_ns": now_ns,
+        "observed_ns": Value::Null,
         "freshness": "unknown",
         "decision": Value::Null,
         "decision_expires_ns": Value::Null,
@@ -188,11 +188,67 @@ pub fn operator_snapshot(services: &[ServiceConfig], dir: &Path, clock: &dyn Clo
         .map(|svc| {
             let path = operator_socket_path(dir, &svc.listen);
             match operator_rpc(&path, &json!({"op": "status"})) {
-                Ok(val) if val.get("id").and_then(Value::as_str) == Some(svc.id.as_str()) => val,
+                Ok(mut row) if row["id"].as_str() == Some(svc.id.as_str()) => {
+                    if row["schema"].as_u64() != Some(LOCAL_STATUS_SCHEMA) {
+                        let mut unsupported = unreachable_status_row(svc, now_ns);
+                        unsupported["schema"] = row["schema"]
+                            .as_i64()
+                            .map(Value::from)
+                            .unwrap_or(Value::Null);
+                        unsupported["state"] = json!("unsupported");
+                        unsupported["freshness"] = json!("unsupported");
+                        unsupported["reason"] = json!("unsupported status schema");
+                        return unsupported;
+                    }
+                    if !valid_live_status(&row, svc) {
+                        return unreachable_status_row(svc, now_ns);
+                    }
+                    if row["decision_expires_ns"]
+                        .as_u64()
+                        .is_some_and(|expires| clock.monotonic_ns() >= expires)
+                    {
+                        row["decision"] = Value::Null;
+                        row["reason"] = row["lifecycle_reason"].clone();
+                        row["decision_reason"] = Value::Null;
+                        row["decision_expires_ns"] = Value::Null;
+                    }
+                    row
+                }
                 _ => unreachable_status_row(svc, now_ns),
             }
         })
         .collect()
+}
+
+fn valid_live_status(row: &Value, service: &ServiceConfig) -> bool {
+    row["min_awake_seconds"].as_u64() == Some(service.min_awake_seconds)
+        && matches!(
+            row["state"].as_str(),
+            Some(
+                "checking"
+                    | "asleep"
+                    | "starting"
+                    | "ready"
+                    | "failed"
+                    | "stopping"
+                    | "unavailable"
+            )
+        )
+        && row["reason"].is_string()
+        && row["can_wake"].is_boolean()
+        && row["daemon_instance"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+        && row["observed_ns"].is_u64()
+        && row
+            .get("remaining_min_awake_seconds")
+            .is_some_and(|value| value.is_null() || value.is_u64())
+        && row.get("pending_wait").is_some_and(|value| {
+            value.is_null()
+                || (value.get("cancellation_eligible").is_some()
+                    && serde_json::from_value::<PendingWaitSnapshot>(value.clone())
+                        .is_ok_and(|wait| !wait.identity.is_empty() && wait.generation > 0))
+        })
 }
 
 /// Request wake for `service` via `<hash>.op`.
@@ -243,6 +299,32 @@ pub fn operator_cancel(service: &ServiceConfig, dir: &Path) -> Result<Value, Str
             .unwrap_or("cancel rejected");
         Err(msg.to_string())
     }
+}
+
+/// Send a versioned bound action. There is no retry or fallback to legacy ops.
+pub fn operator_bound_action(
+    service: &ServiceConfig,
+    dir: &Path,
+    request: &Value,
+) -> Result<Value, String> {
+    let reply = operator_rpc(&operator_socket_path(dir, &service.listen), request)?;
+    if reply["ok"].as_bool() == Some(true) {
+        Ok(reply)
+    } else {
+        Err(reply["error"]
+            .as_str()
+            .unwrap_or("bound action rejected")
+            .to_owned())
+    }
+}
+
+pub fn valid_operator_identity(identity: &str) -> bool {
+    !identity.is_empty()
+        && !identity.starts_with('-')
+        && identity.len() <= 64
+        && identity
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
 }
 
 /// Handle to a running Unix-socket server thread.
@@ -324,6 +406,17 @@ pub trait OperatorHandler: Send + Sync + 'static {
     fn status(&self) -> Value;
     fn wake(&self, seconds: u64) -> Result<(), String>;
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String>;
+    fn wake_bound(&self, _instance: &str, _seconds: u64) -> Result<(), String> {
+        Err("bound wake unsupported".into())
+    }
+    fn cancel_bound(
+        &self,
+        _instance: &str,
+        _identity: &str,
+        _generation: u64,
+    ) -> Result<(), String> {
+        Err("bound cancel unsupported".into())
+    }
 }
 
 /// Validate a cancel request against current `local-status-v1` snapshot using
@@ -410,6 +503,35 @@ fn handle_operator_conn<H: OperatorHandler>(mut stream: UnixStream, handler: Arc
     let reply = match serde_json::from_str::<Value>(line.trim()) {
         Ok(req) => match req.get("op").and_then(Value::as_str) {
             Some("status") => handler.status(),
+            Some("wake-bound-v1" | "cancel-bound-v1") => {
+                let instance = req["daemon_instance"]
+                    .as_str()
+                    .filter(|id| valid_operator_identity(id));
+                let outcome = match (req["op"].as_str(), instance) {
+                    (Some("wake-bound-v1"), Some(instance)) => req["seconds"]
+                        .as_u64()
+                        .ok_or_else(|| "bound wake requires seconds".to_string())
+                        .and_then(|seconds| handler.wake_bound(instance, seconds)),
+                    (Some("cancel-bound-v1"), Some(instance)) => {
+                        match (
+                            req["wait_identity"].as_str(),
+                            req["wait_generation"].as_u64(),
+                        ) {
+                            (Some(id), Some(generation))
+                                if generation > 0 && valid_operator_identity(id) =>
+                            {
+                                handler.cancel_bound(instance, id, generation)
+                            }
+                            _ => Err("bound cancel requires wait identity and generation".into()),
+                        }
+                    }
+                    _ => Err("bound action requires daemon instance".into()),
+                };
+                match outcome {
+                    Ok(()) => json!({"ok": true}),
+                    Err(error) => json!({"ok": false, "error": error}),
+                }
+            }
             Some("wake") => match req.get("seconds").and_then(Value::as_u64) {
                 Some(secs) => match handler.wake(secs) {
                     Ok(()) => json!({"ok": true}),

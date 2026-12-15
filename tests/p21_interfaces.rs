@@ -111,6 +111,7 @@ fn p21_s01_cli_parsing_and_error_cases() {
         parse_args(&s(&["wake", "app"])).unwrap(),
         Command::Wake {
             service_id: "app".into(),
+            instance: None,
             config: None
         }
     );
@@ -118,6 +119,7 @@ fn p21_s01_cli_parsing_and_error_cases() {
         parse_args(&s(&["cancel", "app"])).unwrap(),
         Command::Cancel {
             service_id: "app".into(),
+            target: None,
             config: None
         }
     );
@@ -194,7 +196,10 @@ fn p21_s01_sockets_check_and_mesh_summary() {
             "reason": "waiting",
             "can_wake": false,
             "observed_ns": 10_000_000_000u64,
-            "freshness": "fresh",
+            "freshness": "live",
+            "daemon_instance": "test-instance",
+            "remaining_min_awake_seconds": null,
+            "min_awake_seconds": svc.min_awake_seconds,
             "pending_wait": {
                 "identity": "w1",
                 "generation": 2,

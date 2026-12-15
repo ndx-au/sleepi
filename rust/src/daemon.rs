@@ -2,6 +2,7 @@
 //! (`<hash>.sock`, `<hash>.op`), opt-in `mesh-summary.sock`, and per-service
 //! HTTP front-door proxies.
 
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -41,6 +42,12 @@ static SIG_STOP: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn handle_signal(_sig: libc::c_int) {
     SIG_STOP.store(true, Ordering::SeqCst);
+}
+
+fn new_daemon_instance(mut entropy: impl Read) -> io::Result<String> {
+    let mut nonce = [0_u8; 16];
+    entropy.read_exact(&mut nonce)?;
+    Ok(nonce.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 struct ServiceRuntime {
@@ -678,12 +685,22 @@ impl ServiceRuntime {
     }
 
     fn local_status_snapshot(&self) -> Value {
-        let now_ns = self.clock.monotonic_ns();
         let st = self.state.lock().unwrap();
-        let remaining = self
-            .remaining_hold_ns(&st, now_ns)
-            .map(|ns| json!(ns.div_ceil(NS_PER_SECOND)))
-            .unwrap_or(Value::Null);
+        let now_ns = self.clock.monotonic_ns();
+        let remaining = if st.lifecycle_state == LifecycleState::Asleep {
+            Some(0)
+        } else {
+            self.remaining_hold_ns(&st, now_ns)
+                .map(|ns| ns.div_ceil(NS_PER_SECOND))
+        };
+        let mut pending_wait = st.pending_wait.clone();
+        if let Some(wait) = pending_wait.as_mut()
+            && wait["expires_ns"]
+                .as_u64()
+                .is_some_and(|expiry| expiry <= now_ns)
+        {
+            wait["cancellation_eligible"] = Value::Bool(false);
+        }
         let can_wake = st.state_error.is_none()
             && matches!(
                 st.lifecycle_state,
@@ -700,11 +717,12 @@ impl ServiceRuntime {
             "min_awake_seconds": self.config.min_awake_seconds,
             "can_wake": can_wake,
             "daemon_instance": self.daemon_instance,
-            "observed_ns": st.last_observed_ns,
-            "freshness": "fresh",
+            "observed_ns": now_ns,
+            "freshness": "live",
+            "operator_binding": 1,
             "decision": st.last_decision.clone().map(Value::String).unwrap_or(Value::Null),
             "decision_expires_ns": Value::Null,
-            "pending_wait": st.pending_wait.clone().unwrap_or(Value::Null),
+            "pending_wait": pending_wait,
         })
     }
 }
@@ -727,6 +745,39 @@ impl OperatorHandler for OperatorBridge {
             rt.finish_start(Some(seconds))?;
         }
         Ok(())
+    }
+
+    fn wake_bound(&self, instance: &str, seconds: u64) -> Result<(), String> {
+        let rt = &self.runtime;
+        if rt.daemon_instance != instance {
+            return Err("wake rejected: daemon instance changed".into());
+        }
+        let mut st = rt.state.lock().unwrap();
+        if !matches!(
+            st.lifecycle_state,
+            LifecycleState::Asleep | LifecycleState::Failed
+        ) {
+            return Err("wake rejected: service is no longer eligible".into());
+        }
+        if rt.begin_start(&mut st, Some(seconds))? {
+            if rt.config.admission.is_some() {
+                let rt = Arc::clone(rt);
+                thread::spawn(move || {
+                    let _ = rt.finish_start(Some(seconds));
+                });
+            } else {
+                drop(st);
+                rt.finish_start(Some(seconds))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn cancel_bound(&self, instance: &str, identity: &str, generation: u64) -> Result<(), String> {
+        if self.runtime.daemon_instance != instance {
+            return Err("cancel rejected: daemon instance changed".into());
+        }
+        self.cancel(identity, generation)
     }
 
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String> {
@@ -824,7 +875,9 @@ pub fn run_daemon(
     };
     let boot_id = LinuxProcSource::default().read_boot_id().ok();
     let clock = Arc::new(SystemClock);
-    let daemon_instance = format!("rust-{}", std::process::id());
+    let daemon_instance = std::fs::File::open("/dev/urandom")
+        .and_then(new_daemon_instance)
+        .map_err(|err| format!("generate daemon instance: {err}"))?;
 
     let mut runtimes: Vec<Arc<ServiceRuntime>> = Vec::new();
     let mut status_handles: Vec<SocketServerHandle> = Vec::new();
@@ -903,4 +956,17 @@ pub fn run_daemon(
     drop(op_handles);
     drop(status_handles);
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn daemon_identity_uses_per_launch_entropy_within_the_same_process() {
+        let first = new_daemon_instance([1; 16].as_slice()).unwrap();
+        let second = new_daemon_instance([2; 16].as_slice()).unwrap();
+        assert_eq!(first.len(), 32);
+        assert_ne!(first, second);
+        assert!(new_daemon_instance([1; 15].as_slice()).is_err());
+    }
 }
