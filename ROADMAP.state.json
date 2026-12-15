@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-15T07:02:32Z",
+  "reconciledAt": "2026-12-15T07:06:27Z",
   "roadmapSha256": "160313f90d02ef18626b488a3ff5399e9bacc2929ec4b4be8c99c9ff5e09bfa8",
   "phases": {
     "P00": {
@@ -1580,7 +1580,7 @@
     },
     "P18": {
       "complete": false,
-      "status": "in_progress",
+      "status": "partial",
       "requiredSlices": [
         {
           "id": "P18-S01",
@@ -1644,7 +1644,7 @@
           "url": "https://github.com/ndx-au/sleepi/issues/104",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T07:02:16Z",
+          "updatedAt": "2026-12-15T07:05:51Z",
           "evidence": [],
           "blockingEvidence": [
             "https://github.com/ndx-au/sleepi/issues/104#issuecomment-7726644987"
