@@ -339,7 +339,7 @@ pub fn validate_cancel_against_status(
         .filter(|v| !v.is_null())
         .and_then(|v| serde_json::from_value(v.clone()).ok());
     if let Some(ref w) = wait
-        && now_ns > w.expires_ns
+        && now_ns >= w.expires_ns
     {
         return Err("cancel rejected: pending_wait expired".to_string());
     }

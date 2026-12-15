@@ -30,7 +30,7 @@ from .startup_provider import Provider
 
 
 @contextmanager
-def _provider(path: Path, fault: str | None):
+def _provider(path: Path, fault: str | None, before_reply=None):
     provider = Provider()
     provider.fault = fault
 
@@ -44,10 +44,16 @@ def _provider(path: Path, fault: str | None):
             ):
                 response["request_id"] = "unknown-ticket"
             provider.trace.append((now, request["params"], response))
-            self.wfile.write((json.dumps({
-                "id": request["id"], "jsonrpc": "2.0", "schema_version": 1,
-                "result": response,
-            }) + "\n").encode())
+            if before_reply:
+                before_reply(request["params"], response)
+            try:
+                self.wfile.write((json.dumps({
+                    "id": request["id"], "jsonrpc": "2.0", "schema_version": 1,
+                    "result": response,
+                }) + "\n").encode())
+            except BrokenPipeError:
+                # A cancelled client can close before the provider replies.
+                pass
 
     with socketserver.UnixStreamServer(str(path), Handler) as server:
         path.chmod(0o600)

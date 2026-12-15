@@ -67,6 +67,7 @@ struct LiveState {
     last_observed_ns: u64,
     http_activity_seen: u64,
     pending_wait: Option<Value>,
+    wait_cancelled: bool,
 }
 
 impl ServiceRuntime {
@@ -92,6 +93,7 @@ impl ServiceRuntime {
                 last_observed_ns: now_ns,
                 http_activity_seen: 0,
                 pending_wait: None,
+                wait_cancelled: false,
             }),
             inflight: Arc::new(InflightTracker::new()),
             clock,
@@ -301,7 +303,17 @@ impl ServiceRuntime {
                     "waking".into()
                 };
                 st.last_observed_ns = now;
-                self.wake_admission.fetch_add(1, Ordering::SeqCst);
+                let generation = self.wake_admission.fetch_add(1, Ordering::SeqCst);
+                if let Some(policy) = &self.config.admission {
+                    st.wait_cancelled = false;
+                    st.pending_wait = Some(json!({
+                        "identity": format!("{}-{now}-{generation}", self.daemon_instance),
+                        "generation": generation,
+                        "expires_ns": now.saturating_add(policy.wait_seconds.saturating_mul(NS_PER_SECOND)),
+                        "reason": st.reason,
+                        "cancellation_eligible": true,
+                    }));
+                }
                 Ok(true)
             }
             other => Err(format!("cannot wake from state {}", other.as_str())),
@@ -316,8 +328,14 @@ impl ServiceRuntime {
             Ok(()) => Ok(()),
             Err(error) => {
                 let mut st = self.state.lock().unwrap();
-                st.lifecycle_state = LifecycleState::Failed;
+                st.pending_wait = None;
                 st.last_observed_ns = self.clock.monotonic_ns();
+                if st.wait_cancelled {
+                    st.lifecycle_state = LifecycleState::Asleep;
+                    st.reason = "Capacity wait cancelled.".into();
+                    return Ok(());
+                }
+                st.lifecycle_state = LifecycleState::Failed;
                 st.reason = error.0.clone();
                 Err(error.0)
             }
@@ -332,7 +350,14 @@ impl ServiceRuntime {
             .expect("admission configured");
         let client = UnixAdmissionClient;
         let observer = SystemStorageObserver;
-        let deadline = self.deadline(policy.wait_seconds);
+        let deadline = self
+            .state
+            .lock()
+            .unwrap()
+            .pending_wait
+            .as_ref()
+            .and_then(|wait| wait["expires_ns"].as_u64())
+            .ok_or_else(|| AdmissionError("Capacity wait cancelled.".into()))?;
         let ttl_ms = self
             .config
             .ready
@@ -342,6 +367,9 @@ impl ServiceRuntime {
         let mut ticket = None;
         let reservation = loop {
             let now = self.clock.monotonic_ns();
+            if self.state.lock().unwrap().wait_cancelled {
+                return Err(AdmissionError("Capacity wait cancelled.".into()));
+            }
             if SIG_STOP.load(Ordering::SeqCst) || now >= deadline {
                 return Err(AdmissionError("Startup capacity wait timed out.".into()));
             }
@@ -376,7 +404,10 @@ impl ServiceRuntime {
                 .monotonic_ns()
                 .saturating_add(delay.saturating_mul(1_000_000));
             let until = deadline.min(retry_at);
-            while self.clock.monotonic_ns() < until && !SIG_STOP.load(Ordering::SeqCst) {
+            while self.clock.monotonic_ns() < until
+                && !SIG_STOP.load(Ordering::SeqCst)
+                && !self.state.lock().unwrap().wait_cancelled
+            {
                 thread::sleep(Duration::from_nanos(
                     until
                         .saturating_sub(self.clock.monotonic_ns())
@@ -384,16 +415,17 @@ impl ServiceRuntime {
                 ));
             }
         };
-        if self.clock.monotonic_ns() >= deadline || SIG_STOP.load(Ordering::SeqCst) {
-            return Err(AdmissionError("Startup capacity wait timed out.".into()));
-        }
+        self.check_capacity_wait(&self.state.lock().unwrap(), deadline)?;
 
         match self.observe_upstream() {
             UpstreamObservation::Ready => {
                 let hold =
                     seconds.map(|duration| WakeHold::new(duration, self.clock.monotonic_ns()));
+                let mut st = self.state.lock().unwrap();
+                self.check_capacity_wait(&st, deadline)?;
+                st.pending_wait = None;
                 self.confirm_ready(
-                    &mut self.state.lock().unwrap(),
+                    &mut st,
                     hold,
                     "Upstream became ready while waiting for capacity.",
                 );
@@ -406,26 +438,37 @@ impl ServiceRuntime {
                 ));
             }
         }
-        {
-            let mut st = self.state.lock().unwrap();
-            if !self.persist_start(&mut st, seconds) {
-                return Err(AdmissionError(st.reason.clone()));
-            }
-            st.reason = "Capacity reserved. Confirming upstream state.".into();
-        }
         reservation.confirm(
             self.config.ready.deadline_seconds,
             self.clock.as_ref(),
             &client,
             &observer,
         )?;
-        if SIG_STOP.load(Ordering::SeqCst) {
-            return Err(AdmissionError("Supervisor is stopping.".into()));
+        {
+            let mut st = self.state.lock().unwrap();
+            // Claim launch under the same lock that validates cancellation. A
+            // cancellation accepted during either provider RPC wins this race.
+            self.check_capacity_wait(&st, deadline)?;
+            st.pending_wait = None;
+            if !self.persist_start(&mut st, seconds) {
+                return Err(AdmissionError(st.reason.clone()));
+            }
+            st.reason = "Capacity reserved. Waiting for readiness.".into();
         }
         // Keep the ticket alive until the launch and its readiness check complete.
         let result = self.launch_start(seconds, true).map_err(AdmissionError);
         drop(ticket);
         result
+    }
+
+    fn check_capacity_wait(&self, st: &LiveState, deadline: u64) -> Result<(), AdmissionError> {
+        if st.wait_cancelled {
+            return Err(AdmissionError("Capacity wait cancelled.".into()));
+        }
+        if self.clock.monotonic_ns() >= deadline || SIG_STOP.load(Ordering::SeqCst) {
+            return Err(AdmissionError("Startup capacity wait timed out.".into()));
+        }
+        Ok(())
     }
 
     fn launch_start(&self, seconds: Option<u64>, admitted: bool) -> Result<(), String> {
@@ -469,8 +512,12 @@ impl ServiceRuntime {
         Err(failure)
     }
 
-    fn trigger_wake(self: &Arc<Self>, seconds: u64) -> Result<(), String> {
-        if self.begin_start(&mut self.state.lock().unwrap(), Some(seconds))? {
+    fn trigger_wake(self: &Arc<Self>, seconds: u64, token: Option<u64>) -> Result<(), String> {
+        let mut st = self.state.lock().unwrap();
+        if token.is_some_and(|token| self.wake_admission.load(Ordering::SeqCst) != token) {
+            return Ok(());
+        }
+        if self.begin_start(&mut st, Some(seconds))? {
             let me = Arc::clone(self);
             thread::spawn(move || {
                 let _ = me.finish_start(Some(seconds));
@@ -674,7 +721,7 @@ impl OperatorHandler for OperatorBridge {
     fn wake(&self, seconds: u64) -> Result<(), String> {
         let rt = &self.runtime;
         if rt.config.admission.is_some() {
-            return rt.trigger_wake(seconds);
+            return rt.trigger_wake(seconds, None);
         }
         if rt.begin_start(&mut rt.state.lock().unwrap(), Some(seconds))? {
             rt.finish_start(Some(seconds))?;
@@ -684,17 +731,18 @@ impl OperatorHandler for OperatorBridge {
 
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String> {
         let rt = &self.runtime;
-        let snap = rt.local_status_snapshot();
+        let mut st = rt.state.lock().unwrap();
         validate_cancel_against_status(
-            &snap,
+            &json!({"pending_wait": st.pending_wait}),
             wait_identity,
             wait_generation,
             rt.clock.monotonic_ns(),
         )?;
-        let mut st = rt.state.lock().unwrap();
         st.pending_wait = None;
-        st.lifecycle_state = LifecycleState::Asleep;
-        st.reason = "wait cancelled".to_string();
+        // Keep Starting until the worker has released any in-flight ticket.
+        // A concurrent wake cannot replace this attempt before cleanup.
+        st.wait_cancelled = true;
+        st.reason = "Cancelling capacity wait.".into();
         st.last_observed_ns = rt.clock.monotonic_ns();
         Ok(())
     }
@@ -724,12 +772,7 @@ impl FrontDoorController for FrontDoorBridge {
     }
 
     fn begin_wake(&self, seconds: u64, admission_token: u64) -> Result<(), String> {
-        let current = self.runtime.wake_admission.load(Ordering::SeqCst);
-        if admission_token != current {
-            // Stale/duplicate wake form submission: ignore without double-waking.
-            return Ok(());
-        }
-        self.runtime.trigger_wake(seconds)
+        self.runtime.trigger_wake(seconds, Some(admission_token))
     }
 
     fn connection_lost(&self, generation: u64) {
