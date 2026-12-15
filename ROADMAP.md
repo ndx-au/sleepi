@@ -488,3 +488,19 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 | [P23-S01](https://github.com/ndx-au/sleepi/issues/124) | Installed native deferred wait visibility, cancellation, and reservation cleanup | [P21-S04](https://github.com/ndx-au/sleepi/issues/116), signed [P22 candidate](https://github.com/ndx-au/sleepi/pull/122) |
 | [P23-S02](https://github.com/ndx-au/sleepi/issues/125) | Matched Linux comparison, corrected CPU narrative, and quiescent rollback | [P23-S01](https://github.com/ndx-au/sleepi/issues/124) |
 | [P23-S03](https://github.com/ndx-au/sleepi/issues/126) | Independent integrated candidate verification and known-bad controls | [P23-S01](https://github.com/ndx-au/sleepi/issues/124), [P23-S02](https://github.com/ndx-au/sleepi/issues/125) |
+
+## P24 · Installed native provider interoperability
+
+**M9 entry.** Independent P23 review passed on draft [PR #127](https://github.com/ndx-au/sleepi/pull/127). The [installed provider audit](docs/p23-passive-provider-cost.md) found that Ops Man rejects the native schema-1 freshness spelling. Extend the same candidate after synchronizing with its current writer. Use frozen Python `2bf28fc`, [ADR 0012](docs/decisions/0012-local-status-and-cancel.md) and [ADR 0015](docs/decisions/0015-rust-runtime.md) for compatibility.
+
+**Outcome.** Make installed native Sleepi status and its local wake and cancel controls interoperable with the pinned Ops Man reader and action adapter. Retain startup cancellation and rollback behavior from P23. Keep the staged native candidate separate from shipping Python.
+
+**Exit gates.** Verify actual installed Python and Rust daemons with the same installed Ops Man build and disposable services. Match the schema-1 live vocabulary, timing, capabilities and action behavior. Reject stale, future, unavailable and mismatched observations before actions. Prove a prior daemon instance or wait generation cannot act on newer state, including same-PID restart coverage. Repeat matched installed status timings and the ten-minute pinned-provider profile. Report client, daemon and console costs separately. An independent reviewer repeats decisive checks and known-bad controls at the exact integrated candidate. Keep the P22 fix cap, ledger and original platform, packaging, operator and import gates in force.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P24-S01](https://github.com/ndx-au/sleepi/issues/128) | Local schema-1 parity, boot-safe daemon identity and passive/cancel safety | [P23-S03](https://github.com/ndx-au/sleepi/issues/126) |
+| [P24-S02](https://github.com/ndx-au/sleepi/issues/129) | Installed Ops Man freshness and action parity with matched client and provider cost | [P24-S01](https://github.com/ndx-au/sleepi/issues/128) |
+| [P24-S03](https://github.com/ndx-au/sleepi/issues/130) | Independent verification of compatibility, measurements, cancellation and controls | [P24-S01](https://github.com/ndx-au/sleepi/issues/128), [P24-S02](https://github.com/ndx-au/sleepi/issues/129) |
