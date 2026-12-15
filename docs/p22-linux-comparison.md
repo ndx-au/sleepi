@@ -2,7 +2,7 @@
 
 Measured the frozen Python release at
 `2bf28fc48f71b5cfa0965cb054026de6e953d613` and the native candidate at
-`11eaeccc69812c3082c61c33e78064b675cb9468`. Both ran in sequence on the same
+`f6af1f99d45ae65f4b603288c98cd963f4278b3c`. Both ran in sequence on the same
 Debian 13 x86_64 host with eight logical CPUs, an Intel Xeon E5-2690 v4, kernel
 `6.12.121+deb13-amd64`, Python 3.12.13 and Rust 1.97.1. Each installation and
 daemon used separate scratch paths, state and loopback fixtures. Python remains
@@ -16,19 +16,19 @@ launchers.
 
 | Metric | Python | Rust |
 | --- | ---: | ---: |
-| Daemon CPU, percentage of one core over 10 seconds | 0.00% | 1.00% |
-| Daemon RSS, median of 5 samples | 38.28 MiB | 2.84 MiB |
-| Daemon PSS, median of 5 samples | 29.26 MiB | 1.17 MiB |
-| Offline `--check` process wall time, median of 5 | 580.82 ms | 9.21 ms |
-| Launch to first TCP connection, median of 3 | 526.07 ms | 12.74 ms |
-| Form submission to fixture readiness, median of 3 | 256.77 ms | 239.15 ms |
-| Fixture readiness to correct proxied body, median of 3 | 16.93 ms | 16.30 ms |
-| Form submission to correct proxied body, median of 3 | 279.38 ms | 248.56 ms |
-| Small proxied request, median of 50 | 4.06 ms | 10.28 ms |
-| Small proxied request, 95th percentile of 50 | 5.48 ms | 10.84 ms |
-| Full 8 MiB proxied body, single sample | 168.80 MiB/s | 169.43 MiB/s |
-| Offline user installer, single fresh home | 8,392.99 ms | 19.01 ms |
-| Installed footprint | 27.12 MiB | 1.33 MiB |
+| Daemon CPU, percentage of one core over 10 seconds | 0.10% | 1.20% |
+| Daemon RSS, median of 5 samples | 38.18 MiB | 2.87 MiB |
+| Daemon PSS, median of 5 samples | 29.32 MiB | 1.23 MiB |
+| Offline `--check` process wall time, median of 5 | 611.29 ms | 9.96 ms |
+| Launch to first TCP connection, median of 3 | 564.13 ms | 12.19 ms |
+| Form submission to fixture readiness, median of 3 | 243.56 ms | 265.12 ms |
+| Fixture readiness to correct proxied body, median of 3 | 20.58 ms | 23.25 ms |
+| Form submission to correct proxied body, median of 3 | 265.23 ms | 288.05 ms |
+| Small proxied request, median of 50 | 3.38 ms | 10.26 ms |
+| Small proxied request, 95th percentile of 50 | 5.27 ms | 10.69 ms |
+| Full 8 MiB proxied body, single sample | 144.63 MiB/s | 196.16 MiB/s |
+| Offline user installer, single fresh home | 8,854.46 ms | 24.02 ms |
+| Installed footprint | 27.12 MiB | 1.37 MiB |
 | Added runtime package dependencies | 15 | 0 |
 
 CPU measures the supervisor process only. The Python and Rust windows lasted
@@ -48,8 +48,7 @@ Build time, download time, and base operating system or Python interpreter
 installation are outside the measured boundary.
 
 These are descriptive measurements from one host. Rust used less resident
-memory and started sooner on this fixture. Its measured CPU use and small
-request latency were higher. Repeated observations on approved field hosts are
+memory and started sooner on this fixture. See the table for its CPU use and small request times. Repeated observations on approved field hosts are
 needed before deciding how much these differences matter to operators.
 
 ## Contract and failure checks
@@ -116,7 +115,32 @@ qualifying a real host reboot.
 The hold check rejected clearing the saved hold before restarting, and the
 ready restore check rejected the HTTP 503 and zero starts from a fixture with
 an asleep record. Every run closed both loopback listeners. The matched Linux
-suite found zero remaining contract differences in the checks described here.
+suite found no additional differences in this recovery trace.
+
+## Startup admission
+
+Independent review found that the earlier native daemon launched an absent
+service even when its configured capacity provider socket did not exist.
+The frozen Python launcher accepted the operator command but kept the service
+asleep. In this candidate, both installed launchers kept HTTP 503, durable
+asleep state and zero starts when the socket was missing or the provider
+reported pressure. A confirmation reply for the wrong request ID also yielded
+HTTP 503 and zero starts.
+
+On a grant, the private provider recorded the request, initial acquisition and
+matching confirmation before the start timestamp. Both launchers started once,
+served the expected application body and released the ticket. When the start
+command exited 7, both kept HTTP 503 and released the ticket after the one
+attempt. The standalone control omitted admission, started once and served
+HTTP 200. The denial assertion rejected that outcome. All listeners closed
+after the fixtures.
+
+In a separate four-second pressure trace, Python status exposed the pending
+wait and `sleepi cancel bench` succeeded. Native status had no pending wait
+and cancellation exited 1 with `service 'bench' has no pending wait`. Both
+released the ticket and ran zero starts. This remains an operator contract
+difference. The Linux startup gate tests do not qualify
+operator cancellation, provider integration at a live target, or the cutover.
 
 ## Reproduce in scratch
 
@@ -139,6 +163,9 @@ python -B -m tests.p22_comparison \
 python -B -m tests.p22_recovery \
   --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
   --work-dir "$job/recovery" --output "$job/recovery.json"
+python -B -m tests.p22_admission \
+  --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
+  --work-dir "$job/admission" --output "$job/admission.json"
 python -B -m tests.p22_rollback \
   --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
   --work-dir "$job/rollback" --output "$job/rollback.json"
