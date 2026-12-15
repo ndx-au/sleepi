@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import ConfigError, ServiceConfig, load_config
 from .daemon import run_daemon
+from .init import WIKI_URL, classify_config, run_init, usage_hint
 from .policy import ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
 from .status import read_status
@@ -20,8 +21,35 @@ def selected_config(path: Path | None) -> Path:
     return chosen.expanduser().resolve()
 
 
+class _CliParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        print(f"sleepi: error: {message}", file=sys.stderr)
+        print(usage_hint(), file=sys.stderr)
+        self.exit(2)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="sleepi")
+    # First-run setup must work before a configuration exists.
+    if len(sys.argv) >= 2 and sys.argv[1] == "init":
+        guide = False
+        for arg in sys.argv[2:]:
+            if arg in ("--guide", "-g"):
+                guide = True
+            elif arg in ("-h", "--help"):
+                print(
+                    "usage: sleepi init [--guide]\n"
+                    "Write a validated loopback example under ~/.sleepi, or print "
+                    f"recovery guidance.\nwiki: {WIKI_URL}"
+                )
+                return 0
+            else:
+                print(f"sleepi: error: unrecognized init argument: {arg}", file=sys.stderr)
+                print(usage_hint(), file=sys.stderr)
+                return 2
+        return run_init(guide=guide)
+
+    parser = _CliParser(prog="sleepi")
     parser.add_argument(
         "view",
         nargs="?",
@@ -53,24 +81,10 @@ def main() -> int:
     if args.listen is not None and args.view != "dashboard":
         parser.error("--listen requires the dashboard command")
     config_path = selected_config(args.config)
-    try:
-        present = config_path.is_file()
-    except OSError as exc:
-        # CPython 3.13 raises when the selected path cannot be stat'd.
-        # A missing file still returns false and keeps the not-found text.
-        print(f"sleepi: config error: {config_path}: {exc}", file=sys.stderr)
-        return 1
-    if not present:
-        print(
-            f"sleepi: config error: configuration file not found: {config_path}",
-            file=sys.stderr,
-        )
-        return 1
-    try:
-        services = load_config(config_path)
-    except ConfigError as exc:
-        print(f"sleepi: config error: {exc}", file=sys.stderr)
-        return 1
+    services, error = _load_or_diagnose(config_path)
+    if error is not None:
+        return error
+    assert services is not None
 
     if args.check:
         return asyncio.run(_check(services))
@@ -109,6 +123,58 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     return 0
+
+
+def _load_or_diagnose(
+    config_path: Path,
+) -> tuple[tuple[ServiceConfig, ...] | None, int | None]:
+    state = classify_config(config_path)
+    if state == "missing":
+        print(
+            f"sleepi: config error: configuration file not found: {config_path}",
+            file=sys.stderr,
+        )
+        print(
+            f"sleepi: next command: sleepi init   (or: sleepi init --guide)",
+            file=sys.stderr,
+        )
+        print(f"Wiki: {WIKI_URL}", file=sys.stderr)
+        return None, 1
+    if state == "unreadable":
+        print(
+            f"sleepi: config error: configuration file unreadable: {config_path}",
+            file=sys.stderr,
+        )
+        print(
+            f"sleepi: the file is present but cannot be read; "
+            f"fix permissions or run: sleepi init --guide",
+            file=sys.stderr,
+        )
+        print(f"Wiki: {WIKI_URL}", file=sys.stderr)
+        return None, 1
+    if state == "malformed":
+        try:
+            load_config(config_path)
+        except ConfigError as exc:
+            detail = str(exc)
+        else:
+            detail = "invalid configuration"
+        print(
+            f"sleepi: config error: configuration file malformed: {config_path}: {detail}",
+            file=sys.stderr,
+        )
+        print(
+            f"sleepi: the file is present but unusable; repair it or run: sleepi init --guide",
+            file=sys.stderr,
+        )
+        print(f"Wiki: {WIKI_URL}", file=sys.stderr)
+        return None, 1
+    try:
+        return load_config(config_path), None
+    except ConfigError as exc:
+        print(f"sleepi: config error: {exc}", file=sys.stderr)
+        print(f"Wiki: {WIKI_URL}", file=sys.stderr)
+        return None, 1
 
 
 async def _check(services: tuple[ServiceConfig, ...]) -> int:
