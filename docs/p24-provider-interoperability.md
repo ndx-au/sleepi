@@ -1,0 +1,97 @@
+# Installed Sleepi provider interoperability
+
+The native candidate `fde3fef` restores schema-1 local status. A live row has
+an observation time taken when the daemon reads its managed state. Asleep
+rows report a zero minimum-awake remainder. Ready rows report zero without a
+hold and a rounded-up remaining duration with a hold. Other lifecycle states
+leave the value unknown. Unsupported schema and unreachable daemons expose
+separate non-actionable rows.
+
+Native instance identity comes from 128 bits of per-launch OS entropy. All
+services and readers of the same launch share that identity. Startup fails
+before serving operators if the system entropy source cannot be read.
+Cancelled, expired, missing and malformed wait values cannot authorize a
+bound cancellation.
+
+## Native action contract
+
+Schema-1 live rows may carry the optional integer `operator_binding: 1`.
+Native consumers can propagate preview identities through confirmation.
+
+```text
+sleepi wake ID --daemon-instance INSTANCE
+sleepi cancel ID --daemon-instance INSTANCE --wait-identity WAIT --wait-generation N
+```
+
+Identities use 1–64 ASCII letters, digits, underscores, periods and hyphens
+and cannot start with a hyphen. Generation is a positive decimal integer in
+the unsigned 64-bit range. A bound command sends one versioned local request.
+An older daemon rejects the operation. Native wake revalidates daemon instance
+and eligibility before startup. Native cancellation requires the same daemon
+and exact unexpired wait under the lifecycle lock. A consumer should reject an
+unsupported capability value and must never retry a failed bound request using
+the unbound command. The frozen Python CLI has no binding capability.
+
+The tested Ops Man pin `3cd0c4b` supports the restored status vocabulary and
+re-reads before dispatch. It still invokes the unbound CLI after that read.
+This leaves a race when a daemon or wait changes after revalidation. The new
+native command closes that race when the consumer supplies the tokens. The
+integrated review must include an adapter that forwards them.
+
+## Installed Linux evidence
+
+On Debian 13 x86_64, Python 3.12.13 loaded all 26 package files verified
+against frozen `2bf28fc`. Native used Rust 1.97.1 with the locked release
+profile. The tested native executable SHA-256 was
+`b04d9ddfd037b7237e3c7939487c59cf9dc55c33636c77b613bf7376d0bb7d06`.
+The frozen Python wheel SHA-256 was
+`e510960ce824f6b0620ce82cf41b84db6c790dfc1789183b33cf3208c5cb98ac`.
+Ops Man `3cd0c4b` SHA-256 was
+`e89218874c5029b6bc95cdde35b97610f6042ccc3e97ca46567b97ae61ce5cef`.
+
+Both installed providers exposed an eligible startup wait, accepted Ops Man
+cancellation and remained asleep with zero starts. Both allowed one later
+confirmed wake after the provider granted capacity. It became ready with a
+positive remaining hold, and a subsequent Ops Man wake was refused. Direct
+cancellation tests also covered a grant held in flight and duplicate wakes.
+Both cancelled attempts left HTTP 503 and zero launches. Cleared capacity
+allowed a single startup and release. The old identity and wrong-generation
+controls left the current wait unchanged. Skipping cancellation produced a
+verified start and failed the zero-launch gate. Python rollback restored
+state bytes and the previous launcher and rejected an invalid snapshot.
+
+The matched status test ran 40 warmed installed calls per runtime, alternating
+order, with two asleep disposable services and no starts. Wall time includes
+process creation and the local status exchange. CPU is waited child user plus
+system time. Measurements are milliseconds per call.
+
+| Runtime | Median CPU | p95 CPU | Median wall | p95 wall |
+| --- | ---: | ---: | ---: | ---: |
+| Frozen Python | 583.97 | 691.69 | 586.49 | 708.82 |
+| Native | 3.17 | 4.00 | 25.12 | 40.40 |
+
+These are one host's installed CLI measurements, with separate state and
+configuration for each provider. They exclude background daemon and console
+costs. The native value chiefly reflects local response latency. The separate
+console profile covers a fixed five-second refresh delay and measures its own
+cost, provider calls, daemon cost and observation age.
+
+## Reproduce in scratch
+
+Prepare the wheels and locked executable as in
+[the P23 guide](p23-linux-evidence.md#reproduction). Install `pyte` in the
+scratch benchmark interpreter. Use `scripts/` from Ops Man `e2b64a1` for the
+pinned profile helper. Point all executable variables at verified fixtures.
+
+```sh
+python -B -m tests.p23_cancellation --native-bin "$NATIVE" --wheel-dir "$WHEELS" \
+  --work-dir "$TMPDIR/direct" --output "$TMPDIR/direct.json"
+python -B -m tests.p23_cancellation --native-bin "$NATIVE" --wheel-dir "$WHEELS" \
+  --ops-man "$OPS_MAN" --work-dir "$TMPDIR/actions" --output "$TMPDIR/actions.json"
+python -B -m tests.p22_rollback --native-bin "$NATIVE" --wheel-dir "$WHEELS" \
+  --work-dir "$TMPDIR/rollback" --output "$TMPDIR/rollback.json"
+python -B -m tests.p24_provider_profile --native-bin "$NATIVE" --wheel-dir "$WHEELS" \
+  --ops-man "$OPS_MAN" --ops-man-scripts "$OPS_MAN_SCRIPTS" \
+  --rcop "$RCOP" --resource-copd "$RESOURCE_COPD" --seconds 600 \
+  --work-dir "$TMPDIR/profile" --output "$TMPDIR/status-cost.json"
+```

@@ -22,9 +22,9 @@ use sleepi::mesh::{
 };
 use sleepi::proxy::{FrontDoorController, FrontDoorState, InflightTracker, spawn_front_door};
 use sleepi::sockets::{
-    OperatorHandler, STATUS_SCHEMA, ensure_socket_dir, operator_cancel, operator_snapshot,
-    operator_socket_path, operator_wake, service_config_digest, spawn_operator_server,
-    spawn_status_server, status_socket_path, validate_cancel_against_status,
+    OperatorHandler, STATUS_SCHEMA, ensure_socket_dir, operator_cancel, operator_rpc,
+    operator_snapshot, operator_socket_path, operator_wake, service_config_digest,
+    spawn_operator_server, spawn_status_server, status_socket_path, validate_cancel_against_status,
 };
 use sleepi::traits::{FakeClock, SystemClock};
 use sleepi::tui::render_screen;
@@ -224,6 +224,40 @@ fn p21_s01_sockets_check_and_mesh_summary() {
     assert_eq!(op_handler.wakes.load(Ordering::SeqCst), 1);
 
     operator_cancel(&svc, &dir).unwrap();
+
+    assert!(validate_cancel_against_status(&snap[0], "w1", 2, 1_000).is_ok());
+    assert!(validate_cancel_against_status(&snap[0], "w1", 2, 9_999_999).is_err());
+
+    let path = operator_socket_path(&dir, &svc.listen);
+    let refused = operator_rpc(
+        &path,
+        &json!({"op": "wake-bound-v1", "daemon_instance": "test-instance", "seconds": 30}),
+    )
+    .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert_eq!(op_handler.wakes.load(Ordering::SeqCst), 1);
+
+    {
+        let mut reply = op_handler.status.lock().unwrap();
+        reply["schema"] = json!(2);
+    }
+    let unsupported = operator_snapshot(std::slice::from_ref(&svc), &dir, &clock);
+    assert_eq!(unsupported[0]["state"], "unsupported");
+    assert_eq!(unsupported[0]["freshness"], "unsupported");
+    assert_eq!(unsupported[0]["schema"], 2);
+    assert_eq!(unsupported[0]["can_wake"], false);
+
+    {
+        let mut reply = op_handler.status.lock().unwrap();
+        reply["schema"] = json!(1);
+        reply["pending_wait"]
+            .as_object_mut()
+            .unwrap()
+            .remove("cancellation_eligible");
+    }
+    let malformed = operator_snapshot(std::slice::from_ref(&svc), &dir, &clock);
+    assert_eq!(malformed[0]["state"], "unreachable");
+    assert_eq!(malformed[0]["observed_ns"], Value::Null);
 
     // Mesh summary-v1: monotonic age_ms, privacy fail-closed, control op rejection
     let mut tracker = MeshSampleTracker::new();
