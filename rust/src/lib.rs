@@ -1,5 +1,17 @@
 //! Native Rust replacement for Sleepi (contract frozen at 2bf28fc).
 
+pub mod activity;
+pub mod admission;
+pub mod boot;
+pub mod commands;
+pub mod config;
+pub mod lifecycle;
+pub mod local_status;
+pub mod policy;
+pub mod recovery;
+pub mod state;
+pub mod traits;
+
 /// Frozen Python behavioral reference commit for parity verification.
 pub const FROZEN_PYTHON_REFERENCE: &str = "2bf28fc48f71b5cfa0965cb054026de6e953d613";
 
