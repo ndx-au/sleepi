@@ -337,6 +337,18 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 **Exit gates.** Use matched traces, full regression coverage and failure cases including reboot recovery, admission and active uploads. Separate dependency startup time from application readiness. Require operator review and measured benefit before scheduling any port.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P15-S01](https://github.com/ndx-au/sleepi/issues/81) | Matched-trace harness for idle CPU, RSS and request overhead on disposable fixtures | None (harness prep; no field-trial wait) |
+| [P15-S02](https://github.com/ndx-au/sleepi/issues/82) | Streaming correctness and concurrency measurements under the baseline harness | [P15-S01](https://github.com/ndx-au/sleepi/issues/81) |
+| [P15-S03](https://github.com/ndx-au/sleepi/issues/83) | Wake-to-readiness timing that separates dependency startup from application readiness | [P15-S01](https://github.com/ndx-au/sleepi/issues/81) |
+| [P15-S04](https://github.com/ndx-au/sleepi/issues/84) | Python install-burden measurement on a disposable user install | [P06-S07](https://github.com/ndx-au/sleepi/issues/38) |
+| [P15-S05](https://github.com/ndx-au/sleepi/issues/85) | Matched-trace failure pack for reboot recovery, admission and active uploads | [P15-S01](https://github.com/ndx-au/sleepi/issues/81), [P15-S02](https://github.com/ndx-au/sleepi/issues/82), [P15-S03](https://github.com/ndx-au/sleepi/issues/83) |
+| [P15-S06](https://github.com/ndx-au/sleepi/issues/86) | Operator Python-vs-Rust decision; no port scheduled without review and measured benefit | [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85); blocked on [P04-S07](https://github.com/ndx-au/sleepi/issues/25), [P10-S03](https://github.com/ndx-au/sleepi/issues/60), [P12-S05](https://github.com/ndx-au/sleepi/issues/75), [P13-S04](https://github.com/ndx-au/sleepi/issues/73), [P14-S04](https://github.com/ndx-au/sleepi/issues/79) |
+| [P15-S07](https://github.com/ndx-au/sleepi/issues/87) | Independent phase-exit verification of all integrated gates and known-bad controls | [P15-S01](https://github.com/ndx-au/sleepi/issues/81), [P15-S02](https://github.com/ndx-au/sleepi/issues/82), [P15-S03](https://github.com/ndx-au/sleepi/issues/83), [P15-S04](https://github.com/ndx-au/sleepi/issues/84), [P15-S05](https://github.com/ndx-au/sleepi/issues/85), [P15-S06](https://github.com/ndx-au/sleepi/issues/86) |
+
 ## P16 · Public beta qualification
 
 **M7 entry.** P12–P14 and relevant existing platform and service trials. A Rust port is optional.
