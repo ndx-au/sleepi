@@ -1,4 +1,4 @@
-//! Foreground daemon wiring the P20 lifecycle engine, passive Unix sockets
+//! Foreground daemon wiring startup recovery, passive Unix sockets
 //! (`<hash>.sock`, `<hash>.op`), opt-in `mesh-summary.sock`, and per-service
 //! HTTP front-door proxies.
 
@@ -11,24 +11,26 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::activity::{ProbeError, observe_idle};
-use crate::admission::UnixAdmissionClient;
 use crate::boot::LinuxProcSource;
 use crate::commands::ProcessCommandRunner;
-use crate::config::ServiceConfig;
+use crate::config::{ProbeSpec, ServiceConfig};
 use crate::http_client::StdHttpProbeClient;
-use crate::lifecycle::{LifecycleState, NS_PER_SECOND, ServiceLifecycle};
+use crate::lifecycle::{LifecycleState, NS_PER_SECOND, is_ready};
 use crate::local_status::LOCAL_STATUS_SCHEMA;
 use crate::mesh::{MeshServerHandle, mesh_socket_path, spawn_mesh_server_handle};
 use crate::policy::{ShutdownObservations, ShutdownOutcome, decide_shutdown};
 use crate::proxy::{
     FrontDoorController, FrontDoorHandle, FrontDoorState, InflightTracker, spawn_front_door,
 };
+use crate::recovery::{RestartAction, UpstreamObservation, decide_restart};
 use crate::sockets::{
     OperatorHandler, STATUS_SCHEMA, SocketServerHandle, ensure_socket_dir, operator_socket_path,
     service_config_digest, spawn_operator_server, spawn_status_server, status_socket_path,
     validate_cancel_against_status,
 };
-use crate::state::StateStore;
+use crate::state::{
+    SavedState, StableState, StateReadError, StateReadErrorKind, StateStore, Transition, WakeHold,
+};
 use crate::traits::{BootIdentityProvider, Clock, SystemClock};
 
 static SIG_STOP: AtomicBool = AtomicBool::new(false);
@@ -52,7 +54,9 @@ struct ServiceRuntime {
 struct LiveState {
     lifecycle_state: LifecycleState,
     reason: String,
-    wake_until_ns: Option<u64>,
+    wake_hold: Option<WakeHold>,
+    saved: Option<SavedState>,
+    state_error: Option<String>,
     last_idle: Option<Result<u64, ProbeError>>,
     last_decision: Option<String>,
     last_decision_reasons: Vec<String>,
@@ -70,17 +74,14 @@ impl ServiceRuntime {
         boot_id: Option<String>,
     ) -> Self {
         let now_ns = clock.monotonic_ns();
-        let initial_state = match config.on_boot {
-            crate::config::OnBoot::Asleep => LifecycleState::Asleep,
-            crate::config::OnBoot::Awake => LifecycleState::Checking,
-            crate::config::OnBoot::Restore => LifecycleState::Checking,
-        };
         Self {
             config,
             state: Mutex::new(LiveState {
-                lifecycle_state: initial_state,
+                lifecycle_state: LifecycleState::Checking,
                 reason: "initialized".to_string(),
-                wake_until_ns: None,
+                wake_hold: None,
+                saved: None,
+                state_error: None,
                 last_idle: None,
                 last_decision: None,
                 last_decision_reasons: Vec::new(),
@@ -98,134 +99,299 @@ impl ServiceRuntime {
         }
     }
 
-    fn boot_initialize(self: &Arc<Self>) {
+    fn observe_upstream(&self) -> UpstreamObservation {
         let runner = ProcessCommandRunner;
         let http = StdHttpProbeClient;
-        let ready = crate::lifecycle::is_ready(&self.config.ready.probe, &runner, &http);
-        let now_ns = self.clock.monotonic_ns();
-        let mut st = self.state.lock().unwrap();
-        if ready {
-            st.lifecycle_state = LifecycleState::Ready;
-            st.reason = "upstream ready on boot".to_string();
-            st.wake_until_ns =
-                Some(now_ns.saturating_add(self.config.min_awake_seconds * NS_PER_SECOND));
-        } else if self.config.on_boot == crate::config::OnBoot::Awake {
-            drop(st);
-            let _ = self.trigger_wake(self.config.min_awake_seconds);
-            return;
-        } else {
-            st.lifecycle_state = LifecycleState::Asleep;
-            st.reason = "asleep".to_string();
+        if is_ready(&self.config.ready.probe, &runner, &http) {
+            return UpstreamObservation::Ready;
         }
-        st.last_observed_ns = now_ns;
-        self.persist_state(&st);
+        if let Some(absent) = &self.config.ready.absent_probe
+            && is_ready(&ProbeSpec::Command(absent.clone()), &runner, &http)
+        {
+            return UpstreamObservation::Absent;
+        }
+        UpstreamObservation::Unknown
     }
 
-    fn persist_state(&self, st: &LiveState) {
+    fn boot_initialize(self: &Arc<Self>) {
+        let loaded = self.store.as_ref().map_or_else(
+            || {
+                Err(StateReadError {
+                    kind: StateReadErrorKind::Missing,
+                    detail: "no durable state store configured".into(),
+                })
+            },
+            |store| store.load(&self.config.id),
+        );
+        {
+            let mut st = self.state.lock().unwrap();
+            match &loaded {
+                Ok(record) => st.saved = Some(record.clone()),
+                Err(err) if err.kind != StateReadErrorKind::Missing => Self::block_state(
+                    &mut st,
+                    format!("Saved state is {}: {}", err.kind.as_str(), err.detail),
+                ),
+                Err(_) => {}
+            }
+            if self.boot_id.is_none() {
+                Self::block_state(&mut st, "Boot identity is unavailable.".to_string());
+            }
+        }
+
+        let deadline = self.deadline(self.config.ready.deadline_seconds);
+        let observed = loop {
+            if SIG_STOP.load(Ordering::SeqCst) {
+                return;
+            }
+            let observed = self.observe_upstream();
+            if observed != UpstreamObservation::Unknown || self.clock.monotonic_ns() >= deadline {
+                break observed;
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        let decision = decide_restart(
+            loaded.as_ref(),
+            self.boot_id.as_deref(),
+            self.config.on_boot,
+            observed,
+            self.clock.monotonic_ns(),
+        );
+
+        let mut st = self.state.lock().unwrap();
+        match decision.action {
+            RestartAction::AdoptReady => {
+                self.confirm_ready(&mut st, decision.wake_hold, "Recovery confirmed readiness.");
+            }
+            RestartAction::AdoptAsleep => {
+                self.confirm_asleep(&mut st, "Recovery confirmed upstream absence.");
+            }
+            RestartAction::Wait => {
+                st.lifecycle_state = LifecycleState::Unavailable;
+                st.reason = "Recovery could not confirm readiness or absence.".into();
+                st.last_observed_ns = self.clock.monotonic_ns();
+            }
+            RestartAction::Start => {
+                if self.begin_start(&mut st, None).unwrap_or(false) {
+                    drop(st);
+                    let _ = self.finish_start(None);
+                }
+            }
+            RestartAction::Stop => {
+                if self.begin_stop(&mut st, "Boot policy requested a sleeping service.") {
+                    drop(st);
+                    self.finish_stop();
+                }
+            }
+        }
+    }
+
+    fn deadline(&self, seconds: u64) -> u64 {
+        self.clock
+            .monotonic_ns()
+            .saturating_add(seconds.saturating_mul(NS_PER_SECOND))
+    }
+
+    fn block_state(st: &mut LiveState, message: String) {
+        st.reason = message.clone();
+        st.state_error = Some(message);
+    }
+
+    fn persist(
+        &self,
+        st: &mut LiveState,
+        stable: Option<StableState>,
+        transition: Option<Transition>,
+        hold: Option<WakeHold>,
+        pending_wake_seconds: Option<u64>,
+    ) -> bool {
+        if st.state_error.is_some() {
+            return false;
+        }
         let (Some(store), Some(boot_id)) = (&self.store, &self.boot_id) else {
-            return;
+            return false;
         };
-        let stable = match st.lifecycle_state {
-            LifecycleState::Ready => Some(crate::state::StableState::Ready),
-            LifecycleState::Asleep => Some(crate::state::StableState::Asleep),
-            _ => None,
-        };
-        let transition = match st.lifecycle_state {
-            LifecycleState::Starting => Some(crate::state::Transition::Starting),
-            LifecycleState::Stopping => Some(crate::state::Transition::Stopping),
-            _ => None,
-        };
-        let rec = crate::state::SavedState {
-            boot_id: boot_id.clone(),
+        let result = SavedState::new(
+            boot_id.clone(),
             stable,
             transition,
-            wake_hold: None,
-            pending_wake_seconds: None,
+            hold,
+            pending_wake_seconds,
+        )
+        .and_then(|record| {
+            if st.saved.as_ref() != Some(&record) {
+                store
+                    .save(&self.config.id, &record)
+                    .map_err(|err| err.to_string())?;
+            }
+            Ok(record)
+        });
+        match result {
+            Ok(record) => {
+                st.saved = Some(record);
+                true
+            }
+            Err(err) => {
+                Self::block_state(st, format!("Could not persist state: {err}"));
+                false
+            }
+        }
+    }
+
+    fn confirm_ready(&self, st: &mut LiveState, hold: Option<WakeHold>, reason: &str) {
+        st.lifecycle_state = LifecycleState::Ready;
+        st.wake_hold = hold.clone();
+        st.last_observed_ns = self.clock.monotonic_ns();
+        st.reason = reason.into();
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.persist(st, Some(StableState::Ready), None, hold, None);
+    }
+
+    fn confirm_asleep(&self, st: &mut LiveState, reason: &str) {
+        st.lifecycle_state = LifecycleState::Asleep;
+        st.wake_hold = None;
+        st.last_observed_ns = self.clock.monotonic_ns();
+        st.reason = reason.into();
+        self.persist(st, Some(StableState::Asleep), None, None, None);
+    }
+
+    fn begin_start(&self, st: &mut LiveState, seconds: Option<u64>) -> Result<bool, String> {
+        if let Some(err) = &st.state_error {
+            return Err(err.clone());
+        }
+        let now = self.clock.monotonic_ns();
+        match st.lifecycle_state {
+            LifecycleState::Ready => {
+                let Some(seconds) = seconds else {
+                    return Ok(false);
+                };
+                let hold = WakeHold::new(seconds, now);
+                if st
+                    .wake_hold
+                    .as_ref()
+                    .is_none_or(|old| old.deadline_ns() < hold.deadline_ns())
+                {
+                    self.persist(st, Some(StableState::Ready), None, Some(hold.clone()), None);
+                    if let Some(err) = &st.state_error {
+                        return Err(err.clone());
+                    }
+                    st.wake_hold = Some(hold);
+                }
+                st.last_observed_ns = now;
+                Ok(false)
+            }
+            LifecycleState::Starting => Ok(false),
+            LifecycleState::Checking if seconds.is_some() => Err("checking upstream state".into()),
+            LifecycleState::Asleep | LifecycleState::Failed | LifecycleState::Checking => {
+                let stable = st.saved.as_ref().and_then(|record| record.stable);
+                if !self.persist(st, stable, Some(Transition::Starting), None, seconds) {
+                    return Err(st.reason.clone());
+                }
+                st.lifecycle_state = LifecycleState::Starting;
+                st.reason = "waking".into();
+                st.last_observed_ns = now;
+                self.wake_admission.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            }
+            other => Err(format!("cannot wake from state {}", other.as_str())),
+        }
+    }
+
+    fn finish_start(&self, seconds: Option<u64>) -> Result<(), String> {
+        let runner = ProcessCommandRunner;
+        let http = StdHttpProbeClient;
+        let result = crate::traits::CommandRunner::run(
+            &runner,
+            &self.config.start,
+            false,
+            Some(Duration::from_secs(
+                self.config.ready.deadline_seconds.max(5),
+            )),
+        );
+        let failure = match result {
+            Err(err) => format!("start failed: {err}"),
+            Ok(_) => {
+                let deadline = self.deadline(self.config.ready.deadline_seconds);
+                while self.clock.monotonic_ns() <= deadline && !SIG_STOP.load(Ordering::SeqCst) {
+                    if is_ready(&self.config.ready.probe, &runner, &http) {
+                        let hold = seconds
+                            .map(|seconds| WakeHold::new(seconds, self.clock.monotonic_ns()));
+                        self.confirm_ready(&mut self.state.lock().unwrap(), hold, "ready");
+                        return Ok(());
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+                "readiness deadline exceeded".into()
+            }
         };
-        let _ = store.save(&self.config.id, &rec);
+        // A failed or interrupted start is not a confirmed stable observation.
+        // Keep its intent on disk so a later daemon can reconcile upstream state.
+        let mut st = self.state.lock().unwrap();
+        st.lifecycle_state = LifecycleState::Failed;
+        st.reason = failure.clone();
+        st.last_observed_ns = self.clock.monotonic_ns();
+        Err(failure)
     }
 
     fn trigger_wake(self: &Arc<Self>, seconds: u64) -> Result<(), String> {
-        {
-            let mut st = self.state.lock().unwrap();
-            match st.lifecycle_state {
-                LifecycleState::Asleep | LifecycleState::Failed => {
-                    st.lifecycle_state = LifecycleState::Starting;
-                    st.reason = "waking".to_string();
-                    st.last_observed_ns = self.clock.monotonic_ns();
-                    self.wake_admission.fetch_add(1, Ordering::SeqCst);
-                    self.persist_state(&st);
-                }
-                LifecycleState::Ready => {
-                    let now_ns = self.clock.monotonic_ns();
-                    let new_until = now_ns.saturating_add(seconds.saturating_mul(NS_PER_SECOND));
-                    st.wake_until_ns =
-                        Some(st.wake_until_ns.map_or(new_until, |u| u.max(new_until)));
-                    st.last_observed_ns = now_ns;
-                    return Ok(());
-                }
-                LifecycleState::Starting => {
-                    return Ok(());
-                }
-                other => {
-                    return Err(format!("cannot wake from state {}", other.as_str()));
-                }
+        if self.begin_start(&mut self.state.lock().unwrap(), Some(seconds))? {
+            let me = Arc::clone(self);
+            thread::spawn(move || {
+                let _ = me.finish_start(Some(seconds));
+            });
+        }
+        Ok(())
+    }
+
+    fn begin_stop(&self, st: &mut LiveState, reason: &str) -> bool {
+        let stable = st.saved.as_ref().and_then(|record| record.stable);
+        let hold = st.wake_hold.clone();
+        if !self.persist(st, stable, Some(Transition::Stopping), hold, None) {
+            return false;
+        }
+        st.lifecycle_state = LifecycleState::Stopping;
+        st.reason = reason.into();
+        true
+    }
+
+    fn finish_stop(&self) {
+        let runner = ProcessCommandRunner;
+        let result = crate::traits::CommandRunner::run(
+            &runner,
+            &self.config.stop,
+            false,
+            Some(Duration::from_secs(30)),
+        );
+        let observed = self.observe_upstream();
+        let mut st = self.state.lock().unwrap();
+        match observed {
+            UpstreamObservation::Absent => self.confirm_asleep(&mut st, "asleep"),
+            UpstreamObservation::Ready => {
+                let hold = st.wake_hold.clone();
+                self.confirm_ready(&mut st, hold, "Stop did not leave the upstream absent.");
+            }
+            UpstreamObservation::Unknown => {
+                st.lifecycle_state = LifecycleState::Unavailable;
+                st.reason = "Stop could not confirm readiness or absence.".into();
+                st.last_observed_ns = self.clock.monotonic_ns();
             }
         }
+        if let Err(err) = result {
+            st.reason = format!("stop failed: {err}");
+        }
+    }
 
-        let me = Arc::clone(self);
-        thread::spawn(move || {
-            let runner = ProcessCommandRunner;
-            let http = StdHttpProbeClient;
-            let admission = UnixAdmissionClient;
-            let _ = (&admission, ServiceLifecycle::new);
-            let start_res = crate::traits::CommandRunner::run(
-                &runner,
-                &me.config.start,
-                false,
-                Some(Duration::from_secs(me.config.ready.deadline_seconds.max(5))),
-            );
-            if let Err(e) = start_res {
-                let mut st = me.state.lock().unwrap();
-                st.lifecycle_state = LifecycleState::Failed;
-                st.reason = format!("start failed: {e}");
-                st.last_observed_ns = me.clock.monotonic_ns();
-                me.persist_state(&st);
-                return;
-            }
-
-            let deadline =
-                me.clock.monotonic_ns() + me.config.ready.deadline_seconds * NS_PER_SECOND;
-            while me.clock.monotonic_ns() <= deadline {
-                if crate::lifecycle::is_ready(&me.config.ready.probe, &runner, &http) {
-                    let now_ns = me.clock.monotonic_ns();
-                    let mut st = me.state.lock().unwrap();
-                    st.lifecycle_state = LifecycleState::Ready;
-                    st.reason = "ready".to_string();
-                    st.wake_until_ns =
-                        Some(now_ns.saturating_add(seconds.saturating_mul(NS_PER_SECOND)));
-                    st.last_observed_ns = now_ns;
-                    me.generation.fetch_add(1, Ordering::SeqCst);
-                    me.persist_state(&st);
-                    return;
-                }
-                thread::sleep(Duration::from_millis(100));
-            }
-
-            let mut st = me.state.lock().unwrap();
-            st.lifecycle_state = LifecycleState::Failed;
-            st.reason = "readiness deadline exceeded".to_string();
-            st.last_observed_ns = me.clock.monotonic_ns();
-            me.persist_state(&st);
-        });
-
-        Ok(())
+    fn remaining_hold_ns(&self, st: &LiveState, now_ns: u64) -> Option<u64> {
+        (st.lifecycle_state == LifecycleState::Ready).then(|| {
+            st.wake_hold
+                .as_ref()
+                .map_or(0, |hold| hold.deadline_ns().saturating_sub(now_ns))
+        })
     }
 
     fn poll_idle_once(self: &Arc<Self>) {
         let is_ready_state = {
             let st = self.state.lock().unwrap();
-            st.lifecycle_state == LifecycleState::Ready
+            st.lifecycle_state == LifecycleState::Ready && st.state_error.is_none()
         };
         if !is_ready_state {
             return;
@@ -243,9 +409,9 @@ impl ServiceRuntime {
             if st.lifecycle_state != LifecycleState::Ready {
                 return;
             }
-            let remaining = st
-                .wake_until_ns
-                .map(|u| u.saturating_sub(now_ns) / NS_PER_SECOND);
+            let remaining = self
+                .remaining_hold_ns(&st, now_ns)
+                .map(|ns| ns as f64 / NS_PER_SECOND as f64);
             let veto_active = if self.config.idle.veto_inflight_requests {
                 Some(self.inflight.active_http() > 0)
             } else {
@@ -256,7 +422,7 @@ impl ServiceRuntime {
                 &self.config.idle,
                 &ShutdownObservations {
                     idle_seconds,
-                    remaining_min_awake_seconds: remaining.map(|r| r as f64),
+                    remaining_min_awake_seconds: remaining,
                     request_veto_active: veto_active,
                     request_activity_changed: after_activity != before_activity
                         || after_activity != st.http_activity_seen,
@@ -268,39 +434,21 @@ impl ServiceRuntime {
             st.last_decision = Some(dec.outcome.as_str().to_string());
             st.last_decision_reasons = dec.reasons.iter().map(|s| (*s).to_string()).collect();
             st.last_observed_ns = now_ns;
-            if dec.outcome == ShutdownOutcome::Eligible {
-                st.lifecycle_state = LifecycleState::Stopping;
-                st.reason = "idle shutdown".to_string();
-                self.persist_state(&st);
-                true
-            } else {
-                false
-            }
+            dec.outcome == ShutdownOutcome::Eligible && self.begin_stop(&mut st, "idle shutdown")
         };
 
         if should_stop {
-            let _ = crate::traits::CommandRunner::run(
-                &runner,
-                &self.config.stop,
-                false,
-                Some(Duration::from_secs(30)),
-            );
-            let mut st = self.state.lock().unwrap();
-            st.lifecycle_state = LifecycleState::Asleep;
-            st.reason = "asleep".to_string();
-            st.wake_until_ns = None;
-            st.last_observed_ns = self.clock.monotonic_ns();
-            self.persist_state(&st);
+            self.finish_stop();
         }
     }
 
     fn status_frame(&self) -> Value {
         let now_ns = self.clock.monotonic_ns();
         let st = self.state.lock().unwrap();
-        let remaining = st
-            .wake_until_ns
-            .map(|u| Value::Number((u.saturating_sub(now_ns) / NS_PER_SECOND).into()))
-            .unwrap_or_else(|| Value::Number(0.into()));
+        let remaining = self
+            .remaining_hold_ns(&st, now_ns)
+            .map(|ns| json!(ns.div_ceil(NS_PER_SECOND)))
+            .unwrap_or_else(|| json!("unknown"));
         let veto_active = if self.config.idle.veto_inflight_requests {
             Value::Bool(self.inflight.active_http() > 0)
         } else {
@@ -348,20 +496,21 @@ impl ServiceRuntime {
     fn local_status_snapshot(&self) -> Value {
         let now_ns = self.clock.monotonic_ns();
         let st = self.state.lock().unwrap();
-        let remaining = st
-            .wake_until_ns
-            .map(|u| Value::Number((u.saturating_sub(now_ns) / NS_PER_SECOND).into()))
+        let remaining = self
+            .remaining_hold_ns(&st, now_ns)
+            .map(|ns| json!(ns.div_ceil(NS_PER_SECOND)))
             .unwrap_or(Value::Null);
-        let can_wake = matches!(
-            st.lifecycle_state,
-            LifecycleState::Asleep | LifecycleState::Failed
-        );
+        let can_wake = st.state_error.is_none()
+            && matches!(
+                st.lifecycle_state,
+                LifecycleState::Asleep | LifecycleState::Failed
+            );
         json!({
             "schema": LOCAL_STATUS_SCHEMA,
             "id": self.config.id,
             "state": st.lifecycle_state.as_str(),
-            "reason": st.reason,
-            "lifecycle_reason": st.reason,
+            "reason": st.state_error.as_deref().unwrap_or(&st.reason),
+            "lifecycle_reason": st.state_error.as_deref().unwrap_or(&st.reason),
             "decision_reason": st.last_decision_reasons.first().cloned().map(Value::String).unwrap_or(Value::Null),
             "remaining_min_awake_seconds": remaining,
             "min_awake_seconds": self.config.min_awake_seconds,
@@ -382,66 +531,10 @@ impl OperatorHandler for ServiceRuntime {
     }
 
     fn wake(&self, seconds: u64) -> Result<(), String> {
-        let mut st = self.state.lock().unwrap();
-        match st.lifecycle_state {
-            LifecycleState::Asleep | LifecycleState::Failed => {
-                st.lifecycle_state = LifecycleState::Starting;
-                st.reason = "waking".to_string();
-                st.last_observed_ns = self.clock.monotonic_ns();
-                self.wake_admission.fetch_add(1, Ordering::SeqCst);
-                self.persist_state(&st);
-            }
-            LifecycleState::Ready => {
-                let now_ns = self.clock.monotonic_ns();
-                let new_until = now_ns.saturating_add(seconds.saturating_mul(NS_PER_SECOND));
-                st.wake_until_ns = Some(st.wake_until_ns.map_or(new_until, |u| u.max(new_until)));
-                st.last_observed_ns = now_ns;
-                return Ok(());
-            }
-            LifecycleState::Starting => return Ok(()),
-            other => return Err(format!("cannot wake from state {}", other.as_str())),
+        if self.begin_start(&mut self.state.lock().unwrap(), Some(seconds))? {
+            self.finish_start(Some(seconds))?;
         }
-        drop(st);
-
-        let runner = ProcessCommandRunner;
-        let http = StdHttpProbeClient;
-        let cfg = self.config.clone();
-        let res = crate::traits::CommandRunner::run(
-            &runner,
-            &cfg.start,
-            false,
-            Some(Duration::from_secs(cfg.ready.deadline_seconds.max(5))),
-        );
-        if let Err(e) = res {
-            let mut st = self.state.lock().unwrap();
-            st.lifecycle_state = LifecycleState::Failed;
-            st.reason = format!("start failed: {e}");
-            st.last_observed_ns = self.clock.monotonic_ns();
-            self.persist_state(&st);
-            return Err(format!("start failed: {e}"));
-        }
-        let deadline = self.clock.monotonic_ns() + cfg.ready.deadline_seconds * NS_PER_SECOND;
-        while self.clock.monotonic_ns() <= deadline {
-            if crate::lifecycle::is_ready(&cfg.ready.probe, &runner, &http) {
-                let now_ns = self.clock.monotonic_ns();
-                let mut st = self.state.lock().unwrap();
-                st.lifecycle_state = LifecycleState::Ready;
-                st.reason = "ready".to_string();
-                st.wake_until_ns =
-                    Some(now_ns.saturating_add(seconds.saturating_mul(NS_PER_SECOND)));
-                st.last_observed_ns = now_ns;
-                self.generation.fetch_add(1, Ordering::SeqCst);
-                self.persist_state(&st);
-                return Ok(());
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        let mut st = self.state.lock().unwrap();
-        st.lifecycle_state = LifecycleState::Failed;
-        st.reason = "readiness deadline exceeded".to_string();
-        st.last_observed_ns = self.clock.monotonic_ns();
-        self.persist_state(&st);
-        Err("readiness deadline exceeded".to_string())
+        Ok(())
     }
 
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String> {
@@ -468,10 +561,11 @@ struct FrontDoorBridge {
 impl FrontDoorController for FrontDoorBridge {
     fn snapshot(&self) -> FrontDoorState {
         let st = self.runtime.state.lock().unwrap();
-        let can_wake = matches!(
-            st.lifecycle_state,
-            LifecycleState::Asleep | LifecycleState::Failed
-        );
+        let can_wake = st.state_error.is_none()
+            && matches!(
+                st.lifecycle_state,
+                LifecycleState::Asleep | LifecycleState::Failed
+            );
         FrontDoorState {
             service_id: self.runtime.config.id.clone(),
             upstream: self.runtime.config.upstream.clone(),
@@ -556,7 +650,6 @@ pub fn run_daemon(
             store.clone(),
             boot_id.clone(),
         ));
-        rt.boot_initialize();
 
         let rt_status = Arc::clone(&rt);
         let sh = spawn_status_server(status_socket_path(&sock_dir, &svc.listen), move || {
@@ -589,6 +682,13 @@ pub fn run_daemon(
         None
     };
 
+    // Probe each service independently after its front door is available.
+    let recoveries: Vec<_> = runtimes
+        .iter()
+        .cloned()
+        .map(|rt| thread::spawn(move || rt.boot_initialize()))
+        .collect();
+
     // Periodic idle polling loop until signal
     let mut tick: u64 = 0;
     while !SIG_STOP.load(Ordering::SeqCst) {
@@ -604,6 +704,9 @@ pub fn run_daemon(
         }
     }
 
+    for recovery in recoveries {
+        let _ = recovery.join();
+    }
     drop(_mesh_handle);
     drop(proxy_handles);
     drop(op_handles);

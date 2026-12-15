@@ -33,26 +33,8 @@ from .p15_baseline import git_revision, percentile, sample_process
 from .p18_rehearsal import CleanupTracker, verify_cleanup_state
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_VERSION = "p22-linux-comparison-v1"
+SCHEMA_VERSION = "p22-linux-comparison-v2"
 PYTHON_REF_SHA = "2bf28fc"
-
-REQUIRED_METRICS = (
-    "idle_cpu_percent",
-    "idle_rss_bytes",
-    "idle_pss_bytes",
-    "cli_check_latency_ms",
-    "daemon_startup_ms",
-    "wake_proxy_ready_ms",
-    "wake_upstream_ready_ms",
-    "wake_application_ready_ms",
-    "proxy_request_p50_ms",
-    "proxy_request_p95_ms",
-    "proxy_stream_mib_per_s",
-    "install_time_ms",
-    "install_footprint_bytes",
-    "install_dep_count",
-)
-
 
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -259,6 +241,7 @@ def _write_config(
     idle_seconds: int = 60,
     poll_seconds: int = 10,
     on_boot: str = "asleep",
+    deadline_seconds: int = 15,
 ) -> None:
     cfg = {
         "services": [
@@ -281,7 +264,7 @@ def _write_config(
                         "type": "http",
                         "url": f"http://127.0.0.1:{upstream_port}/health",
                     },
-                    "deadline_seconds": 15,
+                    "deadline_seconds": deadline_seconds,
                     "absent_probe": {"argv": [str(absent_sh)]},
                 },
             }
@@ -308,7 +291,7 @@ def _measure_runtime(
     cmd_prefix: list[str],
     work_dir: Path,
     env: dict[str, str],
-    install_metrics: dict[str, int | float],
+    install_metrics: dict[str, Any],
     cli_samples: int,
     startup_samples: int,
     wake_samples: int,
@@ -406,9 +389,6 @@ def _measure_runtime(
         cpu_ticks = int(s1["own_cpu_ticks"]) - int(s0["own_cpu_ticks"])
         if cpu_ticks < 0 or len(pss_samples) != steps:
             raise RuntimeError(f"{name}: missing/invalid idle observations")
-        idle_cpu_percent = (cpu_ticks / clk_tck) / elapsed * 100.0
-        idle_rss_bytes = int(median(rss_samples))
-        idle_pss_bytes = int(median(pss_samples))
 
         # 4. Wake-to-readiness latency (N cycles)
         wake_proxy_ms: list[float] = []
@@ -494,7 +474,6 @@ def _measure_runtime(
                 f"{name}: stream mismatch HTTP {code}, {len(stream_body)}/{expected_bytes} bytes, "
                 f"SHA256 {sha256(stream_body).hexdigest()}"
             )
-        stream_mib_per_s = stream_mib / max(stream_elapsed, 1e-6)
     finally:
         _stop_proc(proc)
         subprocess.run([str(stop_sh)], check=True, timeout=10)
@@ -502,34 +481,26 @@ def _measure_runtime(
         if not cleanup["passed"]:
             raise RuntimeError(f"{name}: {cleanup['failures']}")
 
+    observations = {
+        "cli_ms": cli_latencies,
+        "startup_ms": startup_latencies,
+        "wake_proxy_ms": wake_proxy_ms,
+        "wake_upstream_ms": wake_upstream_ms,
+        "wake_application_ms": wake_app_ms,
+        "request_ms": req_latencies,
+        "rss_bytes": rss_samples,
+        "pss_bytes": pss_samples,
+        "idle_cpu_ticks": cpu_ticks,
+        "clock_ticks_per_second": clk_tck,
+        "idle_actual_seconds": elapsed,
+        "stream_seconds": stream_elapsed,
+        "stream_bytes": expected_bytes,
+        **install_metrics,
+    }
     return {
         "runtime": name,
-        "idle_cpu_percent": round(idle_cpu_percent, 4),
-        "idle_rss_bytes": idle_rss_bytes,
-        "idle_pss_bytes": idle_pss_bytes,
-        "cli_check_latency_ms": round(median(cli_latencies), 3),
-        "daemon_startup_ms": round(median(startup_latencies), 3),
-        "wake_proxy_ready_ms": round(median(wake_proxy_ms), 3),
-        "wake_upstream_ready_ms": round(median(wake_upstream_ms), 3),
-        "wake_application_ready_ms": round(median(wake_app_ms), 3),
-        "proxy_request_p50_ms": round(percentile(req_latencies, 50), 3),
-        "proxy_request_p95_ms": round(percentile(req_latencies, 95), 3),
-        "proxy_stream_mib_per_s": round(stream_mib_per_s, 2),
-        **install_metrics,
-        "observations": {
-            "cli_ms": cli_latencies,
-            "startup_ms": startup_latencies,
-            "wake_proxy_ms": wake_proxy_ms,
-            "wake_upstream_ms": wake_upstream_ms,
-            "wake_application_ms": wake_app_ms,
-            "request_ms": req_latencies,
-            "rss_bytes": rss_samples,
-            "pss_bytes": pss_samples,
-            "idle_cpu_ticks": cpu_ticks,
-            "idle_actual_seconds": elapsed,
-            "stream_seconds": stream_elapsed,
-            "stream_bytes": expected_bytes,
-        },
+        **_metric_summaries(observations),
+        "observations": observations,
         "contract": {
             "check": check_json_out,
             "failed_check": failed_check_json,
@@ -571,7 +542,7 @@ def _fixture_env(home: Path) -> dict[str, str]:
 
 def _install(
     runtime: str, home: Path, native_bin: Path, wheel_dir: Path
-) -> tuple[list[str], dict[str, str], dict[str, int | float], object]:
+) -> tuple[list[str], dict[str, str], dict[str, Any], object]:
     env = _fixture_env(home)
     venv = home / ".local/share/sleepi/venv"
     launcher = home / ".local/bin/sleepi"
@@ -620,7 +591,6 @@ print(json.dumps({
             name: version for name, version in sorted(check["packages"].items())
             if name not in {"sleepi", "pip", "setuptools", "wheel"}
         }
-        dep_count = len(package_versions)
         source_proof = {
             "matched_package_files": len(paths),
             "release_artifact_sha256": sha256(wheel.read_bytes()).hexdigest(),
@@ -631,14 +601,17 @@ print(json.dumps({
         if sha256(launcher.read_bytes()).hexdigest() != digest:
             raise RuntimeError("Installed Rust binary differs from release artifact")
         # Added package dependencies; existing system shared libraries are outside this boundary.
-        dep_count = 0
+        package_versions = {}
         source_proof = {"release_artifact_sha256": digest}
     return [str(launcher)], env, {
-        "install_time_ms": round(install_ms, 2),
-        "install_footprint_bytes": sum(_dir_size_bytes(path) for path in (
-            launcher, venv, home / ".sleepi",
-        )),
-        "install_dep_count": dep_count,
+        "installer_wall_ms": install_ms,
+        "install_bytes": {
+            "launcher": _dir_size_bytes(launcher),
+            "environment": _dir_size_bytes(venv),
+            "kit": _dir_size_bytes(home / ".sleepi"),
+        },
+        "installed_packages": sorted(package_versions),
+
     }, source_proof
 
 
@@ -655,6 +628,66 @@ OBSERVATION_COUNTS = {
     "rss_bytes": 5,
     "pss_bytes": 5,
 }
+
+
+CONTRACT_FIELDS = {
+    "check", "failed_check", "failed_check_exit", "passive_http", "invalid_wake_http",
+    "wake_http", "start_count", "proxy_response", "stream_sha256", "cleanup_passed",
+}
+CHECK_FIELDS = {
+    "id", "idle_seconds", "probe_error", "idle_after_seconds", "min_awake_seconds",
+    "remaining_min_awake_seconds", "veto_inflight_requests", "request_veto_active",
+    "decision", "decision_reasons", "observation_source",
+}
+INSTALL_LOCATIONS = {"launcher", "environment", "kit"}
+
+
+def _metric_summaries(raw: dict[str, Any]) -> dict[str, int | float]:
+    cpu = raw["idle_cpu_ticks"] / raw["clock_ticks_per_second"] / raw["idle_actual_seconds"]
+    return {
+        "idle_cpu_percent": round(cpu * 100.0, 4),
+        "idle_rss_bytes": int(median(raw["rss_bytes"])),
+        "idle_pss_bytes": int(median(raw["pss_bytes"])),
+        "cli_check_latency_ms": round(median(raw["cli_ms"]), 3),
+        "daemon_startup_ms": round(median(raw["startup_ms"]), 3),
+        "wake_proxy_ready_ms": round(median(raw["wake_proxy_ms"]), 3),
+        "wake_upstream_ready_ms": round(median(raw["wake_upstream_ms"]), 3),
+        "wake_application_ready_ms": round(median(raw["wake_application_ms"]), 3),
+        "proxy_request_p50_ms": round(percentile(raw["request_ms"], 50), 3),
+        "proxy_request_p95_ms": round(percentile(raw["request_ms"], 95), 3),
+        "proxy_stream_mib_per_s": round(raw["stream_bytes"] / 1024**2 / raw["stream_seconds"], 2),
+        "install_time_ms": round(raw["installer_wall_ms"], 2),
+        "install_footprint_bytes": sum(raw["install_bytes"].values()),
+        "install_dep_count": len(raw["installed_packages"]),
+    }
+
+
+def _validate_contract(name: str, contract: dict[str, Any], wake_samples: int) -> None:
+    for key in ("check", "failed_check"):
+        check = contract[key]
+        if (not isinstance(check, dict) or set(check) != CHECK_FIELDS
+                or check["id"] != "bench" or check["observation_source"] != "offline"):
+            raise ValueError(f"{name}: missing or invalid contract observations for {key}")
+
+    expected = {
+        "failed_check_exit": 1,
+        "passive_http": 503,
+        "invalid_wake_http": dict.fromkeys(("nonnumeric", "missing", "empty", "duplicate"), 400),
+        "wake_http": 303,
+        "start_count": wake_samples,
+        "proxy_response": "hello-sleepi",
+    }
+    failed = contract["failed_check"]["probe_error"]
+    if (any(contract[key] != value for key, value in expected.items())
+            or contract["cleanup_passed"] is not True
+            or contract["check"]["idle_seconds"] != 0
+            or contract["check"]["probe_error"] is not None
+            or contract["failed_check"]["idle_seconds"] is not None
+            or not isinstance(failed, dict)
+            or set(failed) != {"kind", "message"}
+            or failed["kind"] != "failed" or not isinstance(failed["message"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", str(contract["stream_sha256"]))):
+        raise ValueError(f"{name}: contract observations do not match workload expectations")
 
 
 def _number(value: object, *, positive: bool = False) -> bool:
@@ -682,17 +715,14 @@ def validate_comparison_report(report: dict[str, object]) -> None:
         raise ValueError("runtimes must contain both 'python' and 'rust'")
 
     for name, data in runtimes.items():
+        if not isinstance(data, dict):
+            raise ValueError(f"{name}: missing runtime observations")
         samples = data.get("samples")
         if not isinstance(samples, dict) or set(samples) != SAMPLE_COUNTS:
             raise ValueError(f"{name}: missing or invalid workload sample map")
         if any(not _number(value, positive=True) or (key != "idle_seconds" and type(value) is not int)
                for key, value in samples.items()):
             raise ValueError(f"{name}: invalid workload sample values")
-        for metric in REQUIRED_METRICS:
-            if metric not in data:
-                raise ValueError(f"{name}: missing metric {metric}")
-            if not _number(data[metric]):
-                raise ValueError(f"{name}: invalid metric {metric}")
         observations = data.get("observations")
         if not isinstance(observations, dict):
             raise ValueError(f"{name}: missing raw observations")
@@ -701,18 +731,42 @@ def validate_comparison_report(report: dict[str, object]) -> None:
             expected = samples[count] if isinstance(count, str) else count
             if not isinstance(values, list) or len(values) != expected or not all(map(_number, values)):
                 raise ValueError(f"{name}: missing or invalid observations for {field}")
-        for field in ("idle_cpu_ticks", "idle_actual_seconds", "stream_seconds", "stream_bytes"):
+        for field in (
+            "idle_cpu_ticks", "clock_ticks_per_second", "idle_actual_seconds", "stream_seconds",
+            "stream_bytes", "installer_wall_ms",
+        ):
             if not _number(observations.get(field), positive=field != "idle_cpu_ticks"):
                 raise ValueError(f"{name}: missing or invalid observation for {field}")
+        sizes = observations.get("install_bytes")
+        if (not isinstance(sizes, dict) or set(sizes) != INSTALL_LOCATIONS
+                or any(type(size) is not int or size < 0 for size in sizes.values())):
+            raise ValueError(f"{name}: missing or invalid installation sizes")
+        packages = observations.get("installed_packages")
+        if (not isinstance(packages, list)
+                or any(not isinstance(package, str) or not package for package in packages)
+                or len(set(packages)) != len(packages)):
+            raise ValueError(f"{name}: missing or invalid installed packages")
+        for metric, expected in _metric_summaries(observations).items():
+            if metric not in data:
+                raise ValueError(f"{name}: missing metric {metric}")
+            if not _number(data[metric]) or data[metric] != expected:
+                raise ValueError(f"{name}: {metric} disagrees with raw observations")
         if observations["stream_bytes"] != samples["stream_mib"] * 1024**2:
             raise ValueError(f"{name}: stream workload was not completed")
 
     py, native = runtimes["python"], runtimes["rust"]
     if py["samples"] != native["samples"]:
         raise ValueError("unmatched workloads")
+    # Check structure before comparing to avoid treating two absent observations as parity.
+    for name, row in runtimes.items():
+        contract = row.get("contract")
+        if not isinstance(contract, dict) or set(contract) != CONTRACT_FIELDS:
+            raise ValueError(f"{name}: missing or invalid contract observations")
     differences = _contract_differences(py["contract"], native["contract"])
     if differences:
         raise ValueError(f"unapproved contract differences: {differences}")
+    for name, row in runtimes.items():
+        _validate_contract(name, row["contract"], row["samples"]["wake_samples"])
     if report.get("contract_differences") != differences:
         raise ValueError("contract differences field disagrees with observations")
 
@@ -734,6 +788,12 @@ def exercise_validator_controls(report: dict[str, Any]) -> dict[str, str]:
         ("invalid request observation",
          lambda data: data["runtimes"]["python"]["observations"]["request_ms"].append(-1),
          "missing or invalid observations for request_ms"),
+        ("both contract records missing",
+         lambda data: [row["contract"].clear() for row in data["runtimes"].values()],
+         "missing or invalid contract observations"),
+        ("fabricated p95 summary",
+         lambda data: [row.update(proxy_request_p95_ms=0.0) for row in data["runtimes"].values()],
+         "proxy_request_p95_ms disagrees with raw observations"),
         ("unapproved wake response",
          lambda data: data["runtimes"]["rust"]["contract"].update(wake_http=500),
          "unapproved contract differences"),
