@@ -73,7 +73,7 @@ def _exercise(case: str, cwd: Path, launcher: list[str], env: dict[str, str]) ->
     path = state / (sha256(b"bench").hexdigest() + ".json")
     _write_config(
         cfg, listen_port=front, upstream_port=upstream, start_sh=start, stop_sh=stop,
-        idle_sh=idle, absent_sh=absent, hold_seconds=3, idle_seconds=60, poll_seconds=1,
+        idle_sh=idle, absent_sh=absent, hold_seconds=3, idle_seconds=120, poll_seconds=1,
         on_boot="restore", deadline_seconds=1 if case == "unknown" else 15,
     )
 
