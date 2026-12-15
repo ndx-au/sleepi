@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-14T22:42:23Z",
-  "roadmapSha256": "8a601b3c3fc55b147221123605c8e6a7d9ba1c3ccb664a46eda96a1bb02096de",
+  "reconciledAt": "2026-12-15T02:59:39Z",
+  "roadmapSha256": "0b743192e4053995b7c8ae0ef0dd2238e39a3871becf5ee90c5a43d74548751d",
   "phases": {
     "P00": {
       "complete": true,
@@ -1102,6 +1102,31 @@
           "phaseExitPassed": true
         }
       ]
+    },
+    "P12": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P13": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P14": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P15": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
+    },
+    "P16": {
+      "complete": false,
+      "status": "unplanned",
+      "requiredSlices": []
     }
   }
 }

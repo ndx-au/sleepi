@@ -1,5 +1,7 @@
 # Sleepi roadmap
 
+**Suite extension.** Enter P12 for new NDU work. Reconcile earlier gates independently. See the final milestone below.
+
 The [product requirements](PRD.md) define the service contract and operator workflows.
 
 | Milestone | Phases | Qualification |
@@ -267,3 +269,50 @@ The Debian coordinator qualifies the Linux slices. Live macOS, FreeBSD, and WSL 
 ## Phase entry and evidence
 
 At each phase entry, map its gates to live GitHub workslice issues using stable Pnn-Snn IDs and dependency links. Record the tested revision, environment, passing observations, known-bad controls and independent review on those issues. [Delivery workflow](AGENTS.md)
+
+
+## M7 · NDU integration and public beta
+
+P12–P16 · [Product requirements](PRD.md). Start at P12. At phase entry, search live issues and compose the phase’s Pnn-Snn mappings with dependencies, observable acceptance and independent verification. Keep earlier external gates open. Continue independent work when a trial or sibling blocks integration. Use pinned fixtures first, then record live versions, negative controls, platform limits and operator evidence separately. No visibility changes, production deployment, trial restarts or live workload actions during development.
+
+NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revision 09d0941, protocol/README.md and protocol/examples/summary.json, or equivalent local fixtures. Follow the versioned NDU P02 contract once published. Standalone builds and tests must work without private dependencies. Mesh summaries are untrusted and read-only. Support approved LAN and tailnet interfaces only, no app login, no wildcard exposure, no raw provider data and no remote control. Gate public beta on the PRD review and all applicable acceptance evidence.
+
+## P12 · First run and configuration recovery
+
+**M7 entry.** Independent of outstanding operator trials. Start from an empty disposable HOME.
+
+**Outcome.** Implement sleepi init and sleepi init --guide. Generate a validated loopback example with explicit paths and no automatic workload execution. Distinguish missing, malformed, unreadable and ready configuration. Show the actual path, next command and wiki. Keep a configured bare invocation serving.
+
+**Exit gates.** Prove no implicit listeners, probes or lifecycle actions during setup, safe permissions, atomic writes, cancellation and idempotence. Never overwrite user changes. Verify --check and NDU deferred activation with a disposable service.
+
+## P13 · Passive status and cancellation eligibility
+
+**M7 entry.** Existing lifecycle fixtures suffice. Independent of P12.
+
+**Outcome.** Expose versioned local status with explicit pending wait identity, generation, eligibility and reasons. Revalidate on confirmed cancellation. Provide documented supported, unsupported and stale examples for Ops Man.
+
+**Exit gates.** Demonstrate zero wake or idle reset on reads, exactly one cancellation for a matching eligible wait, and rejection after expiry, identity change, race or duplicate. Preserve transfer veto and background work.
+
+## P14 · Service summary for mesh
+
+**M7 entry.** P13 and NDU P02 fixtures.
+
+**Outcome.** Expose opt-in aggregate counts via meshd without revealing service names, ports, URLs, queue contents or actions. Keep proxy and admission independent.
+
+**Exit gates.** Verify absent and stale providers remain unknown. Inject a failed peer during a transfer and a cold start. No new listeners by default and no remote wake, cancel or sleep path.
+
+## P15 · Python baseline and Rust decision
+
+**M7 entry.** Prepare the harness now. Decide after existing field trials and P12–P14.
+
+**Outcome.** Measure idle CPU, RSS, request overhead, streaming correctness, concurrency, wake-to-readiness and install burden. Record a decision comparing continued Python support with a bounded Rust prototype.
+
+**Exit gates.** Use matched traces, full regression coverage and failure cases including reboot recovery, admission and active uploads. Separate dependency startup time from application readiness. Require operator review and measured benefit before scheduling any port.
+
+## P16 · Public beta qualification
+
+**M7 entry.** P12–P14 and relevant existing platform and service trials. A Rust port is optional.
+
+**Outcome.** Reconcile standalone, user and system setup, boot policy, service manager behavior and actual CLI and wiki examples.
+
+**Exit gates.** Test upgrade and rollback with existing state, direct access recovery, platform matrix and independent review. Publish explicit gaps. Never treat lab fixtures as completed operator trials.

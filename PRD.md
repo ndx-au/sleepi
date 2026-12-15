@@ -84,3 +84,11 @@ Frodo is a resource-constrained mini PC serving Immich to three people for a few
 Before enabling teardown, run check mode during an upload and while idle. Verify that the explanation matches observed activity and that checking leaves service and saved state untouched.
 
 Measure available host memory and idle CPU with Immich running and asleep, including Sleepi’s own overhead. Record time from click to readiness and power draw if measurable. Exercise an active upload, a background job, a quiet interval, an unattended phone request while asleep, a manual wake, and all three reboot policies. Confirm other configured services keep serving during an Immich transition. Resource-cop is a related project concerned with developer-host resource pressure. [Resource-cop project](https://github.com/ndx-au/resource-cop)
+
+## NDU suite extension · approved scope
+
+This extension applies to P12 onward. Preserve the original standalone behavior and constraints for all earlier phases. The optional mesh is an explicit extension to the original local and configured-target scope. No listener, announcement or network discovery by default. Only a user request can enable sharing. NDU owns the single user-scoped meshd, release installer, branding and versioned contracts. This product owns its local interface. Never add network control paths, disclose raw operational data or require a sibling checkout. Use versioned synthetic fixtures until live compatibility is verified.
+
+Support agent-first CLI operation and stable JSON. Give concise usage, one valid example and https://github.com/ndx-au/sleepi/wiki on unusable human invocations. Preserve meaningful bare defaults and keep diagnostics out of machine output. Use NDU visual assets with ASCII and narrow-terminal fallbacks. Neon owns the wiki. Verify released documentation against the actual binary.
+
+Target a public beta after independent qualification. Review licensing, history, private data, security, anonymous standalone installation, platform coverage, update and rollback before promotion. Preserve existing access settings until an explicit publication decision.
