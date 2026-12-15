@@ -1,0 +1,21 @@
+{
+  "expected_consumer": "unknown",
+  "notes": "Unsupported major schema. Treat as unknown; do not act.",
+  "status": {
+    "schema": 99,
+    "id": "demo",
+    "state": "unsupported",
+    "reason": "unsupported status schema",
+    "lifecycle_reason": null,
+    "decision_reason": null,
+    "remaining_min_awake_seconds": null,
+    "min_awake_seconds": 60,
+    "can_wake": false,
+    "daemon_instance": null,
+    "observed_ns": null,
+    "freshness": "unsupported",
+    "decision": null,
+    "decision_expires_ns": null,
+    "pending_wait": null
+  }
+}

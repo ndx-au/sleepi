@@ -1,0 +1,18 @@
+{
+  "sleepi_local_status_schema": 1,
+  "ndu_protocol_pin": "09d0941",
+  "ndu_protocol_paths": [
+    "protocol/README.md",
+    "protocol/examples/summary.json"
+  ],
+  "examples": [
+    "supported-nonwaiting.json",
+    "supported-waiting.json",
+    "unsupported-schema.json",
+    "unreachable.json",
+    "stale-missing-eligibility.json",
+    "stale-cancel-identity.json",
+    "stale-cancel-generation.json",
+    "stale-cancel-expired.json"
+  ]
+}

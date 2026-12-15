@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
+from .local_status import LIFECYCLE_STATES, LOCAL_STATUS_SCHEMA
 from .status import (
     READ_SECONDS,
     _fingerprint,
@@ -22,6 +23,20 @@ def _path(service):
     return path.with_suffix(".op") if path is not None else None
 
 
+def _pending_wait_row(lifecycle: ServiceLifecycle) -> dict | None:
+    wait = lifecycle.pending_wait
+    if wait is None:
+        return None
+    eligible = lifecycle.wait_cancellation_eligible()
+    return {
+        "identity": wait.identity,
+        "generation": wait.generation,
+        "cancellation_eligible": eligible,
+        "reason": wait.reason,
+        "expires_ns": wait.expires_ns,
+    }
+
+
 def _snapshot(lifecycle, current_poll):
     poll = current_poll()
     decision = None
@@ -34,6 +49,7 @@ def _snapshot(lifecycle, current_poll):
     error = lifecycle.lifecycle_error or lifecycle.startup_error or lifecycle.stop_error
     lifecycle_reason = error or lifecycle.lifecycle_reason
     return {
+        "schema": LOCAL_STATUS_SCHEMA,
         "id": lifecycle.config.id,
         "state": lifecycle.state,
         "reason": " ".join(filter(None, (lifecycle_reason, reason))),
@@ -51,7 +67,66 @@ def _snapshot(lifecycle, current_poll):
         "freshness": "live",
         "decision": decision,
         "decision_expires_ns": expires_ns,
+        "pending_wait": _pending_wait_row(lifecycle),
     }
+
+
+def _unreachable(service: ServiceConfig) -> dict:
+    return {
+        "schema": None,
+        "id": service.id,
+        "state": "unreachable",
+        "reason": "daemon unreachable",
+        "remaining_min_awake_seconds": None,
+        "min_awake_seconds": service.min_awake_seconds,
+        "can_wake": False,
+        "daemon_instance": None,
+        "observed_ns": None,
+        "freshness": "unknown",
+        "decision": None,
+        "decision_expires_ns": None,
+        "lifecycle_reason": None,
+        "decision_reason": None,
+        "pending_wait": None,
+    }
+
+
+def _unsupported(service: ServiceConfig, schema) -> dict:
+    return {
+        "schema": schema if type(schema) is int else None,
+        "id": service.id,
+        "state": "unsupported",
+        "reason": "unsupported status schema",
+        "remaining_min_awake_seconds": None,
+        "min_awake_seconds": service.min_awake_seconds,
+        "can_wake": False,
+        "daemon_instance": None,
+        "observed_ns": None,
+        "freshness": "unsupported",
+        "decision": None,
+        "decision_expires_ns": None,
+        "lifecycle_reason": None,
+        "decision_reason": None,
+        "pending_wait": None,
+    }
+
+
+def _valid_pending_wait(value) -> bool:
+    if value is None:
+        return True
+    if not isinstance(value, dict):
+        return False
+    eligible = value.get("cancellation_eligible")
+    return (
+        isinstance(value.get("identity"), str)
+        and value["identity"]
+        and type(value.get("generation")) is int
+        and value["generation"] >= 1
+        and (eligible is None or type(eligible) is bool)
+        and isinstance(value.get("reason"), str)
+        and type(value.get("expires_ns")) is int
+        and value["expires_ns"] >= 0
+    )
 
 
 @asynccontextmanager
@@ -79,10 +154,18 @@ async def serve_operator(lifecycle: ServiceLifecycle, current_poll):
                 elif request.get("op") == "snapshot":
                     response["row"] = _snapshot(lifecycle, current_poll)
                 elif request.get("op") == "cancel":
-                    if lifecycle.cancel_wait():
-                        response["ok"] = True
+                    identity = request.get("wait_identity")
+                    generation = request.get("wait_generation")
+                    if not isinstance(identity, str) or type(generation) is not int:
+                        response["error"] = (
+                            "Cancel requires wait identity and generation."
+                        )
                     else:
-                        response["error"] = "No pending capacity wait."
+                        error = lifecycle.cancel_wait(identity, generation)
+                        if error is None:
+                            response["ok"] = True
+                        else:
+                            response["error"] = error
                 elif request.get("op") == "wake":
                     seconds = request.get("seconds")
                     if type(seconds) is not int or seconds < 0:
@@ -148,20 +231,14 @@ async def operator_snapshot(services: tuple[ServiceConfig, ...]) -> list[dict]:
     async def read(service):
         try:
             row = (await _request(service, "snapshot")).get("row")
+            if not isinstance(row, dict) or row.get("id") != service.id:
+                raise OSError("Invalid snapshot.")
+            schema = row.get("schema")
+            if type(schema) is not int or schema != LOCAL_STATUS_SCHEMA:
+                return _unsupported(service, schema)
             if (
-                not isinstance(row, dict)
-                or row.get("id") != service.id
-                or row.get("min_awake_seconds") != service.min_awake_seconds
-                or row.get("state")
-                not in (
-                    "checking",
-                    "asleep",
-                    "starting",
-                    "ready",
-                    "failed",
-                    "stopping",
-                    "unavailable",
-                )
+                row.get("min_awake_seconds") != service.min_awake_seconds
+                or row.get("state") not in LIFECYCLE_STATES
                 or type(row.get("can_wake")) is not bool
                 or not isinstance(row.get("reason"), str)
                 or not isinstance(row.get("daemon_instance"), str)
@@ -170,7 +247,12 @@ async def operator_snapshot(services: tuple[ServiceConfig, ...]) -> list[dict]:
                     row["remaining_min_awake_seconds"] is not None
                     and type(row["remaining_min_awake_seconds"]) is not int
                 )
+                or not _valid_pending_wait(row.get("pending_wait"))
             ):
+                raise OSError("Invalid snapshot.")
+            # Missing eligibility must never be treated as cancellable.
+            wait = row.get("pending_wait")
+            if isinstance(wait, dict) and "cancellation_eligible" not in wait:
                 raise OSError("Invalid snapshot.")
             expires = row["decision_expires_ns"]
             if expires is not None and monotonic_ns() >= expires:
@@ -182,21 +264,7 @@ async def operator_snapshot(services: tuple[ServiceConfig, ...]) -> list[dict]:
                 )
             return row
         except (OSError, ValueError, TypeError, KeyError):
-            return {
-                "id": service.id,
-                "state": "unreachable",
-                "reason": "daemon unreachable",
-                "remaining_min_awake_seconds": None,
-                "min_awake_seconds": service.min_awake_seconds,
-                "can_wake": False,
-                "daemon_instance": None,
-                "observed_ns": None,
-                "freshness": "unknown",
-                "decision": None,
-                "decision_expires_ns": None,
-                "lifecycle_reason": None,
-                "decision_reason": None,
-            }
+            return _unreachable(service)
 
     return list(await asyncio.gather(*(read(service) for service in services)))
 
@@ -208,6 +276,32 @@ async def operator_wake(service: ServiceConfig, seconds: int) -> None:
         raise OSError("Wake acknowledgement unavailable.")
 
 
-async def operator_cancel(service: ServiceConfig) -> None:
-    if (await _request(service, "cancel")).get("ok") is not True:
+async def operator_cancel(
+    service: ServiceConfig,
+    *,
+    wait_identity: str | None = None,
+    wait_generation: int | None = None,
+) -> None:
+    identity = wait_identity
+    generation = wait_generation
+    if identity is None or generation is None:
+        (row,) = await operator_snapshot((service,))
+        wait = row.get("pending_wait")
+        if (
+            not isinstance(wait, dict)
+            or wait.get("cancellation_eligible") is not True
+            or not isinstance(wait.get("identity"), str)
+            or type(wait.get("generation")) is not int
+        ):
+            raise ValueError("No eligible pending capacity wait.")
+        identity = wait["identity"]
+        generation = wait["generation"]
+    if (
+        await _request(
+            service,
+            "cancel",
+            wait_identity=identity,
+            wait_generation=generation,
+        )
+    ).get("ok") is not True:
         raise OSError("Cancellation acknowledgement unavailable.")

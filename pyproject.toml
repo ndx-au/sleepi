@@ -15,11 +15,26 @@ license = "MIT"
 sleepi = "sleepi.cli:main"
 
 [tool.setuptools.data-files]
-"share/sleepi/decisions" = ["docs/decisions/0011-startup-capacity.md"]
+"share/sleepi/decisions" = [
+    "docs/decisions/0011-startup-capacity.md",
+    "docs/decisions/0012-local-status-and-cancel.md",
+]
 "share/sleepi" = [
     "docs/startup-v1.json",
     "docs/configuration.md",
     "docs/systemd/operations.md",
     "docs/systemd/sleepi.service",
     "scripts/sleepi-system",
+]
+"share/sleepi/ops-man/local-status-v1" = [
+    "docs/ops-man/local-status-v1/README.md",
+    "docs/ops-man/local-status-v1/manifest.json",
+    "docs/ops-man/local-status-v1/supported-nonwaiting.json",
+    "docs/ops-man/local-status-v1/supported-waiting.json",
+    "docs/ops-man/local-status-v1/unsupported-schema.json",
+    "docs/ops-man/local-status-v1/unreachable.json",
+    "docs/ops-man/local-status-v1/stale-missing-eligibility.json",
+    "docs/ops-man/local-status-v1/stale-cancel-identity.json",
+    "docs/ops-man/local-status-v1/stale-cancel-generation.json",
+    "docs/ops-man/local-status-v1/stale-cancel-expired.json",
 ]

@@ -1,0 +1,15 @@
+{
+  "expected_consumer": "reject",
+  "notes": "Expired or ineligible wait must reject without action.",
+  "cancel": {
+    "wait_identity": "b1c2d3e4f5a60718293a4b5c6d7e8f90",
+    "wait_generation": 2
+  },
+  "current_wait": {
+    "identity": "b1c2d3e4f5a60718293a4b5c6d7e8f90",
+    "generation": 2,
+    "cancellation_eligible": false,
+    "reason": "Waiting for startup capacity.",
+    "expires_ns": 1
+  }
+}

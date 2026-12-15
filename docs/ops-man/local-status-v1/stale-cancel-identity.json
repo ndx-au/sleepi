@@ -1,0 +1,15 @@
+{
+  "expected_consumer": "reject",
+  "notes": "Stale cancel identity must not clear a newer wait.",
+  "cancel": {
+    "wait_identity": "old-identity",
+    "wait_generation": 2
+  },
+  "current_wait": {
+    "identity": "b1c2d3e4f5a60718293a4b5c6d7e8f90",
+    "generation": 2,
+    "cancellation_eligible": true,
+    "reason": "Waiting for capacity (slot_full). Retry in 250 ms.",
+    "expires_ns": 9000000000000
+  }
+}

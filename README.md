@@ -89,10 +89,10 @@ Run operator commands as the daemon user with the same configuration. Replace `S
 
 | Command | Behavior |
 | --- | --- |
-| `sleepi status` | Read daemon snapshots as JSON. Safe for passive monitoring. No application or provider probes. |
+| `sleepi status` | Read versioned daemon snapshots as JSON, including pending wait identity and cancellation eligibility. Safe for passive monitoring. No application or provider probes. |
 | `sleepi --check` | Preview shutdown decisions. Uses fresh daemon observations when available and can run read-only activity probes otherwise. |
 | `sleepi wake SERVICE` | Request startup. Repeated requests during startup join the same attempt. Check status for readiness. |
-| `sleepi cancel SERVICE` | Cancel a pending capacity wait. A service that has started is left running. |
+| `sleepi cancel SERVICE` | Cancel a matching eligible capacity wait after revalidating identity and generation. A service that has started is left running. |
 | `sleepi tui` | Open the interactive terminal overview. |
 | `sleepi dashboard` | Serve the browser overview on loopback by default. |
 

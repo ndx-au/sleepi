@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from time import monotonic, monotonic_ns
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from aiohttp import ClientError, ClientSession
 
@@ -41,6 +41,16 @@ class IdlePoll:
     observations: ShutdownObservations
     probe_error: dict[str, str] | None
     decision: ShutdownDecision
+
+
+@dataclass(frozen=True)
+class PendingWait:
+    """One coalesced capacity wait visible to local status and cancel."""
+
+    identity: str
+    generation: int
+    reason: str
+    expires_ns: int
 
 
 async def is_ready(client: ClientSession, probe: Command | HttpProbe) -> bool:
@@ -99,6 +109,9 @@ class ServiceLifecycle:
         self._idle_worker: asyncio.Task[None] | None = None
         self._closing = False
         self.waiting_capacity = False
+        self._wait_generation = 0
+        self.pending_wait: PendingWait | None = None
+        self._cleared_wait: tuple[PendingWait, str] | None = None
 
     def begin_recovery(self) -> None:
         self.state = "checking"
@@ -270,14 +283,74 @@ class ServiceLifecycle:
         self._transition = asyncio.create_task(self._start(attempt))
         return True
 
-    def cancel_wait(self) -> bool:
+    def _begin_wait(self, wait_seconds: int) -> None:
+        self._wait_generation += 1
+        wait = PendingWait(
+            identity=uuid4().hex,
+            generation=self._wait_generation,
+            reason="Waiting for startup capacity.",
+            expires_ns=self.clock_ns() + wait_seconds * NS_PER_SECOND,
+        )
+        self.pending_wait = wait
+        self._cleared_wait = None
+        self.waiting_capacity = True
+        self.lifecycle_reason = wait.reason
+
+    def _update_wait_reason(self, reason: str) -> None:
+        if self.pending_wait is None:
+            return
+        self.pending_wait = replace(self.pending_wait, reason=reason)
+        self.lifecycle_reason = reason
+
+    def _clear_wait(self, clearance: str) -> None:
+        if self.pending_wait is not None:
+            self._cleared_wait = (self.pending_wait, clearance)
+            self.pending_wait = None
+        self.waiting_capacity = False
+
+    def wait_cancellation_eligible(self) -> bool | None:
+        """True only for a live pending wait; None when no wait is published."""
+        wait = self.pending_wait
+        if wait is None:
+            return None
         if not self.waiting_capacity or self._transition is None:
             return False
-        self.waiting_capacity = False
-        return self._transition.cancel()
+        return wait.expires_ns > self.clock_ns()
+
+    def cancel_wait(self, identity: str, generation: int) -> str | None:
+        """Withdraw a matching eligible wait. Return a rejection reason or None."""
+        wait = self.pending_wait
+        if wait is None:
+            if self._cleared_wait is not None:
+                cleared, clearance = self._cleared_wait
+                if cleared.identity == identity and cleared.generation == generation:
+                    if clearance == "expired":
+                        return "Wait expired."
+                    if clearance == "cancelled":
+                        return "Wait already cancelled."
+                    if clearance == "completed":
+                        return "Wait already completed."
+                    return f"Wait no longer pending ({clearance})."
+            return "No pending capacity wait."
+        if wait.identity != identity:
+            return "Wait identity mismatch."
+        if wait.generation != generation:
+            return "Wait generation mismatch."
+        if wait.expires_ns <= self.clock_ns():
+            self._clear_wait("expired")
+            if self._transition is not None:
+                self._transition.cancel()
+            return "Wait expired."
+        if not self.waiting_capacity or self._transition is None:
+            return "Cancellation not eligible."
+        transition = self._transition
+        self._clear_wait("cancelled")
+        if not transition.cancel():
+            return "Wait already completed."
+        return None
 
     def _capacity_progress(self, reason: str) -> None:
-        self.lifecycle_reason = reason
+        self._update_wait_reason(reason)
 
     async def _start(self, attempt: WakeAttempt | None = None) -> None:
         config = self.config.admission
@@ -285,8 +358,7 @@ class ServiceLifecycle:
             await self._launch(attempt)
             return
 
-        self.waiting_capacity = True
-        self.lifecycle_reason = "Waiting for startup capacity."
+        self._begin_wait(config.wait_seconds)
         try:
             async with reserve(
                 config,
@@ -294,18 +366,25 @@ class ServiceLifecycle:
                 self.config.ready.deadline_seconds,
                 self._capacity_progress,
             ) as reservation:
-                self.waiting_capacity = False
+                self._clear_wait("completed")
                 self.lifecycle_reason = "Capacity reserved. Confirming upstream state."
                 await self._launch(attempt, reservation)
         except AdmissionError as exc:
+            clearance = "expired" if "timed out" in str(exc) else "failed"
+            self._clear_wait(clearance)
             self._fail(str(exc), retry=True)
         except asyncio.CancelledError:
             if self._closing:
                 raise
+            if self.pending_wait is not None:
+                self._clear_wait("cancelled")
             self._fail("Capacity wait cancelled.", retry=True)
         finally:
             if self._transition is asyncio.current_task():
-                self.waiting_capacity = False
+                if self.pending_wait is not None:
+                    self._clear_wait("cleared")
+                else:
+                    self.waiting_capacity = False
 
     async def _launch(
         self, attempt: WakeAttempt | None, reservation: Reservation | None = None

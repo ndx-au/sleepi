@@ -1,0 +1,27 @@
+{
+  "expected_consumer": "accept",
+  "notes": "Eligible capacity wait with identity, generation and reason.",
+  "status": {
+    "schema": 1,
+    "id": "demo",
+    "state": "starting",
+    "reason": "Waiting for capacity (slot_full). Retry in 250 ms.",
+    "lifecycle_reason": "Waiting for capacity (slot_full). Retry in 250 ms.",
+    "decision_reason": null,
+    "remaining_min_awake_seconds": null,
+    "min_awake_seconds": 60,
+    "can_wake": false,
+    "daemon_instance": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observed_ns": 2000,
+    "freshness": "live",
+    "decision": null,
+    "decision_expires_ns": null,
+    "pending_wait": {
+      "identity": "b1c2d3e4f5a60718293a4b5c6d7e8f90",
+      "generation": 2,
+      "cancellation_eligible": true,
+      "reason": "Waiting for capacity (slot_full). Retry in 250 ms.",
+      "expires_ns": 9000000000000
+    }
+  }
+}

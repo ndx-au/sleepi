@@ -1,0 +1,27 @@
+{
+  "expected_consumer": "reject",
+  "forbid_missing_eligible_as_true": true,
+  "notes": "Wait block missing cancellation_eligible must never be treated as cancellable.",
+  "status": {
+    "schema": 1,
+    "id": "demo",
+    "state": "starting",
+    "reason": "Waiting for startup capacity.",
+    "lifecycle_reason": "Waiting for startup capacity.",
+    "decision_reason": null,
+    "remaining_min_awake_seconds": null,
+    "min_awake_seconds": 60,
+    "can_wake": false,
+    "daemon_instance": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observed_ns": 3000,
+    "freshness": "live",
+    "decision": null,
+    "decision_expires_ns": null,
+    "pending_wait": {
+      "identity": "b1c2d3e4f5a60718293a4b5c6d7e8f90",
+      "generation": 2,
+      "reason": "Waiting for startup capacity.",
+      "expires_ns": 9000000000000
+    }
+  }
+}

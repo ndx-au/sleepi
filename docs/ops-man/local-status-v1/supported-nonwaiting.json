@@ -1,0 +1,21 @@
+{
+  "expected_consumer": "accept",
+  "notes": "Live non-waiting service. pending_wait is explicitly null.",
+  "status": {
+    "schema": 1,
+    "id": "demo",
+    "state": "asleep",
+    "reason": "Recovery confirmed the upstream is absent.",
+    "lifecycle_reason": "Recovery confirmed the upstream is absent.",
+    "decision_reason": null,
+    "remaining_min_awake_seconds": 0,
+    "min_awake_seconds": 60,
+    "can_wake": true,
+    "daemon_instance": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observed_ns": 1000,
+    "freshness": "live",
+    "decision": null,
+    "decision_expires_ns": null,
+    "pending_wait": null
+  }
+}
