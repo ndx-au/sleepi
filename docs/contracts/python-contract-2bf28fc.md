@@ -44,7 +44,7 @@ Handled before `argparse` so first-run setup works without an existing configura
 ### 1.4 `--check` JSON Output Schema (`cli.py`)
 
 Each service prints one JSON line with keys:
-`id`, `idle_seconds` (`int | null`), `probe_error` (`{"kind": ..., "message": ...} | null`), `idle_after_seconds`, `min_awake_seconds`, `remaining_min_awake_seconds` (`int | "unknown"`), `veto_inflight_requests` (`bool`), `request_veto_active` (`bool | "unknown" | "not_applicable"`), `decision` (`"sleep" | "stay_awake" | "unknown"`), `decision_reasons` (`list[str]`), `observation_source` (`"live" | "offline"`), plus live identity fields when `observation_source == "live"`.
+`id`, `idle_seconds` (`int | null`), `probe_error` (`{"kind": ..., "message": ...} | null`), `idle_after_seconds`, `min_awake_seconds`, `remaining_min_awake_seconds` (`int | "unknown"`), `veto_inflight_requests` (`bool`), `request_veto_active` (`bool | "unknown" | "not_applicable"`), `decision` (`"defer" | "conditional" | "eligible"`), `decision_reasons` (`list[str]`), `observation_source` (`"live" | "offline"`), plus live identity fields when `observation_source == "live"`.
 
 ---
 
@@ -133,7 +133,7 @@ Authoritative modules: `src/sleepi/lifecycle.py`, `src/sleepi/probe.py`, `src/sl
   - `type: "command"`: runs `argv` with `capture=True` under `idle.timeout_seconds`.
   - `type: "http"`: `GET` via `httpx.AsyncClient(timeout=None, trust_env=False)` under `idle.timeout_seconds`; requires `2xx` status.
   - Response JSON (`activity_json.py`): must be JSON object with `idle_seconds` as nonnegative `int` (not `bool`). Errors classified as `"failed" | "timeout" | "malformed"`.
-- **Shutdown policy (`policy.py`)**: Sleeps only when `idle_seconds >= after_seconds`, `remaining_min_awake_seconds == 0`, and (`not veto_inflight_requests` or `not request_veto_active`). Any unknown/missing signal or active veto yields `"stay_awake"` or `"unknown"`.
+- **Shutdown policy (`policy.py`)**: `decide_shutdown` returns `ShutdownDecision(outcome, reasons)` with `outcome` in `"defer" | "conditional" | "eligible"`. Yields `"defer"` on failed/active/below-threshold idle (`idle_seconds is None`, `0`, or `< after_seconds`), remaining `min_awake_seconds` (`> 0`), active request veto (`veto_inflight_requests and request_veto_active is True`), or changed HTTP activity (`request_activity_changed`); `"conditional"` when `remaining_min_awake_seconds is None` or (`veto_inflight_requests and request_veto_active is None`); and `"eligible"` only when all shutdown conditions are met.
 - **Startup capacity (`admission.py`)**: JSON-RPC 2.0 (`schema_version: 1`, `method: "startup_lease"`, ops `begin`, `acquire`, `release`) over `admission.socket` (`1s` exchange timeout, `8192`-byte line limit). Never consulted for shutdown.
 
 ---
