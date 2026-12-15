@@ -1,6 +1,6 @@
 # Sleepi roadmap
 
-**Suite extension.** Enter P12 for new NDU work. Reconcile earlier gates independently. See the final milestone below.
+**Next suite work.** Enter P17 for constrained links. Reconcile earlier gates independently. See M8 below.
 
 The [product requirements](PRD.md) define the service contract and operator workflows.
 
@@ -369,3 +369,23 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 | [P16-S06](https://github.com/ndx-au/sleepi/issues/94) | Public-beta platform matrix (Debian baseline plus live macOS, FreeBSD and WSL 2 qualification) and unsupported-platform diagnostic | [P16-S05](https://github.com/ndx-au/sleepi/issues/93); blocked on [P07-S08](https://github.com/ndx-au/sleepi/issues/46)–[P07-S11](https://github.com/ndx-au/sleepi/issues/49) |
 | [P16-S07](https://github.com/ndx-au/sleepi/issues/95) | Incorporate live Frodo Immich and approved developer-service operator trial evidence into public-beta readiness | [P16-S05](https://github.com/ndx-au/sleepi/issues/93); blocked on [P04-S04](https://github.com/ndx-au/sleepi/issues/22)–[P04-S08](https://github.com/ndx-au/sleepi/issues/26), [P10-S02](https://github.com/ndx-au/sleepi/issues/59)–[P10-S03](https://github.com/ndx-au/sleepi/issues/60) |
 | [P16-S08](https://github.com/ndx-au/sleepi/issues/96) | Independent phase-exit verification of all integrated public-beta qualification gates and known-bad controls | [P16-S01](https://github.com/ndx-au/sleepi/issues/89)–[P16-S07](https://github.com/ndx-au/sleepi/issues/95); precursors [P12-S05](https://github.com/ndx-au/sleepi/issues/75), [P13-S04](https://github.com/ndx-au/sleepi/issues/73), [P14-S04](https://github.com/ndx-au/sleepi/issues/79) |
+
+## M8 · Reliable telemetry on constrained links
+
+Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P07–P08 fleet tests](https://github.com/ndx-au/ndu/blob/main/ROADMAP.md). Pin a revision for reproducible checks. Keep mesh off by default. At phase entry, reconcile existing issues before mapping new slices. Run independent fixture checks while live dependencies are pending. Record sanitized evidence and exact revisions separately for simulations and real hosts. Preserve existing trial, release and human visibility gates.
+
+## P17 · Lifecycle isolation during telemetry loss
+
+**M8 entry.** Start with P13–P14 and pin NDU freshness vectors. Keep mesh publication optional and local policy authoritative.
+
+**Outcome.** Carry sample age through aggregate export without resetting the timestamp on retry. Distinguish absent, stale, expired and empty service sets. Test peer churn while local activity, cancellation and idle timers change.
+
+**Exit gates.** Replay identical local activity with mesh disabled, healthy, stalled, replaying and disconnected. Assert identical wake, sleep and cancellation decisions, no extra starts, no service identifiers on the wire and bounded exporter overhead. Verify recovery on the next valid sample.
+
+## P18 · Portable field evidence and runtime decision
+
+**M8 entry.** Use P17 and existing P04, P07 and P10 operator checklists. Keep real service activity opt-in.
+
+**Outcome.** Provide a repeatable macOS lifecycle rehearsal with a disposable service, including system sleep, resume, lost network and interrupted shutdown. Capture sanitized CPU, memory, startup and wake latency alongside Linux results.
+
+**Exit gates.** Repeat on approved hosts, record cleanup and preserve missing-platform gaps. If a trial host retires, document the replacement baseline and restart only with approval. Feed evidence into #86 and #87 before deciding on Rust. Retain #94–#96 for beta review.
