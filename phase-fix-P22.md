@@ -9,6 +9,12 @@
 - **Summary** 2 open local findings, both new · 4 verified fixed · 0 regressed · external platform, operator, packaging, and import gates remain open
 - **Fix cap** Both authorized passes used. Retain open findings for the next authorized run.
 
+The [P23 candidate](https://github.com/ndx-au/sleepi/pull/127) subsequently
+passed independent cancellation, comparison and rollback verification on its
+own draft revision. This ledger records the findings against PR #122 and
+retains the two-pass cap. The local P22 gates require reconciliation against
+the integrated P23 candidate. [Independent P23 evidence](https://github.com/ndx-au/sleepi/issues/126#issuecomment-7751873691)
+
 ## Slice audit
 
 | Slice | Issue | Observed state | Outcome |

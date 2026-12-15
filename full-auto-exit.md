@@ -1,14 +1,14 @@
 # Full-Auto Exit Report
 
-- **Repository** · `ndx-au/sleepi` (`main`)
-- **Started UTC** · `2026-12-15T15:09:33Z` · **Finished UTC** · `2026-12-15T16:02:53Z`
-- **Start revision** · `1b5b84f9454e295675f61f4a84d61b8fc58aaa47` · **Integration revision before this report** · `de34084fcaae189c9b468c1576cd2bb88514ea94`
+- **Repository** · `ndx-au/sleepi` ([draft PR #127](https://github.com/ndx-au/sleepi/pull/127))
+- **Evidence reviewed UTC** · `2026-12-15T23:44:45Z`
+- **Candidate at start of review** · `4cf36c51f73886198edfec9bea57a62e62cb6a67`
 - **Overall outcome** · `PARTIAL_WITH_BLOCKERS`
-- **Phases** · 16 clean · 4 partial · 3 blocked · 0 unplanned
+- **Phases** · 17 clean · 4 partial · 3 blocked · 0 unplanned
 
 ## Phase outcome matrix
 
-Counts come from the complete live fetch at `2026-12-15T16:02:53Z`. Fix passes for earlier phases retain the counts from the previous run.
+Counts come from the complete live fetch at `2026-12-15T23:44:45Z`. Fix passes for earlier phases retain the counts from the previous run.
 
 | Phase | Milestone | Status | Fix passes used | Verified closed / total | Retained fix ledger | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ Counts come from the complete live fetch at `2026-12-15T16:02:53Z`. Fix passes f
 | `P20` | `M9` | `PHASE_CLEAN` | 0 | 5 / 5 | — | Independent review [#112](https://github.com/ndx-au/sleepi/issues/112) |
 | `P21` | `M9` | `PHASE_CLEAN` | 0 | 4 / 4 | — | Independent review [#116](https://github.com/ndx-au/sleepi/issues/116) |
 | `P22` | `M9` | `PARTIAL` | 2 (cap) | 0 / 4 | [phase-fix-P22.md](phase-fix-P22.md) | B07–B08 · Three review passes. F01–F04 verified fixed, F05–F06 open. All four installed Linux harnesses passed at [`03736c1`](https://github.com/ndx-au/sleepi/pull/122). |
+| `P23` | `M9` | `PHASE_CLEAN` | 0 | 3 / 3 | — | Native cancellation, matched comparison and rollback independently passed at `f15243b` ([#126](https://github.com/ndx-au/sleepi/issues/126#issuecomment-7751873691)). |
 
 ## Unresolvable blockers and deferred items
 
@@ -44,8 +45,9 @@ Counts come from the complete live fetch at `2026-12-15T16:02:53Z`. Fix passes f
 - **B04 · P15 cutover evidence.** ADR 0015 authorized Rust implementation. The prospective cutover decision still requires the P04 and P10 trials, P18 evidence, measured comparison and independent verification. The issue bodies and roadmap now agree that P18 files its evidence before P15 closes. [Decision #86](https://github.com/ndx-au/sleepi/issues/86) · [Independent review #87](https://github.com/ndx-au/sleepi/issues/87)
 - **B05 · P16 beta qualification.** Add the P07 platform results and P04/P10 operator evidence, verify the Neon-owned wiki as applicable, then rerun the independent beta review. The portable init fixture cleanup passed independent review and is on main. [Cleanup #121](https://github.com/ndx-au/sleepi/pull/121) · [Platform #94](https://github.com/ndx-au/sleepi/issues/94) · [Trials #95](https://github.com/ndx-au/sleepi/issues/95) · [Independent review #96](https://github.com/ndx-au/sleepi/issues/96)
 - **B06 · P18 live lifecycle evidence.** Complete the macOS and approved-host lifecycle and cleanup measurements. File sanitized results on #86 and #87, then run the P18 independent review. The Linux fixtures retain their simulation classification. [Live rehearsal #102](https://github.com/ndx-au/sleepi/issues/102) · [Evidence handoff #103](https://github.com/ndx-au/sleepi/issues/103) · [Independent review #104](https://github.com/ndx-au/sleepi/issues/104)
-- **B07 · P22 local contract regression, two fix passes used.** The configured provider now blocks startup when unavailable or refusing capacity and releases granted reservations on both success and failure. A deferred wait remains visible and cancellable in Python. The native installed operator command reports no pending wait. In independent review, Rust subsequently started the service when the provider granted capacity, while Python cancelled the wait and remained asleep. Complete the native pending identity and cancellation contract, then independently repeat acquire, cancel and cleanup with matched disposable fixtures. The comparison prose reports 0 and 10 CPU ticks while the source report records 1 and 12. The published percentages match the source report. Keep the comparison and its dependent rollback slice open. [Comparison #117](https://github.com/ndx-au/sleepi/issues/117) · [Rollback #118](https://github.com/ndx-au/sleepi/issues/118) · [P22 PR #122](https://github.com/ndx-au/sleepi/pull/122)
+- **B07 · P22 candidate supersession, two fix passes used.** The reviewed PR #122 revision still has F05 and F06. The newer P23 candidate independently passed cancellation during retries and an in-flight grant, published CPU counts, all five Linux suites and exact launcher/state restoration. Link that evidence to #117 and #118 after candidate integration and compare the merged revision against the P22 criteria before closing either gate. Retain the P22 ledger and its historical review limit. [Comparison #117](https://github.com/ndx-au/sleepi/issues/117) · [Rollback #118](https://github.com/ndx-au/sleepi/issues/118) · [P23 evidence](docs/p23-linux-evidence.md)
 - **B08 · P22 release prerequisites.** Obtain approved macOS, FreeBSD and WSL 2 results, complete the earlier trial gates, coordinate the native alpha and frozen reference with NDU, and record the operator's cutover decision. Workspace import follows those gates and clean-source handoff. Python remains the shipping runtime. [Release prerequisites #119](https://github.com/ndx-au/sleepi/issues/119) · [Independent review #120](https://github.com/ndx-au/sleepi/issues/120)
+- **B09 · Native provider compatibility before pin rotation.** An installed Ops Man client classified current native schema-1 rows as stale because native emits `"fresh"` while the v1 consumer expects `"live"`. A matched Linux status run measured 606.545 ms Python CPU versus 3.128 ms native CPU per call, consistent with legacy client overhead in the Ops Man replay. Restore the wire contract, qualify actual consumer actions against native and repeat the packaged provider benchmark before changing the pin. [Protocol and measurement evidence](docs/p23-passive-provider-cost.md) · [Release gate #119](https://github.com/ndx-au/sleepi/issues/119)
 
 ## Retained phase fix ledgers
 
@@ -58,6 +60,7 @@ Counts come from the complete live fetch at `2026-12-15T16:02:53Z`. Fix passes f
 
 ## Recommended resume order
 
-1. Resolve P22's remaining native cancellation contract on PR #122 and independently reproduce the granted, refused and cancelled provider paths. Reconcile the CPU sample narrative with the raw report and recheck the Linux comparison and restore evidence at the corrected revision.
-2. Arrange the Frodo and developer-service windows and approved macOS, FreeBSD and WSL 2 hosts. Land the earlier field and portability evidence on the owning issues before seeking each independent review.
-3. Record the measured cutover decision and coordinate packaging with NDU. Complete independent P22 qualification before release promotion or workspace import.
+1. Review and integrate PR #127, then reconcile the installed Linux evidence against #117 and #118. Keep PR #122 and its ledger as historical evidence.
+2. Map and resolve the native status contract mismatch, then run packaged Ops Man checks against the native candidate.
+3. Arrange the Frodo and developer-service windows and approved macOS, FreeBSD and WSL 2 hosts. File the field and portability results on the owning issues before independent verification.
+4. Record the measured cutover decision and coordinate packaging with NDU. Complete independent P22 qualification before release promotion or workspace import.
