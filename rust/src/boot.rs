@@ -14,8 +14,7 @@ pub const FREEBSD_BOOT_SYSCTL: &str = "kern.boottime";
 /// UUIDv5(NAMESPACE_URL, "https://github.com/ndx-au/sleepi/boot/freebsd-boottime")
 /// Precomputed to match Python `uuid.uuid5(uuid.NAMESPACE_URL, ...)` exactly.
 pub const FREEBSD_BOOT_NAMESPACE_BYTES: [u8; 16] = [
-    0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30,
-    0xc8,
+    0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,11 +233,22 @@ fn uuid5(namespace: &[u8; 16], name: &str) -> [u8; 16] {
 fn format_uuid(bytes: &[u8; 16]) -> String {
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5],
-        bytes[6], bytes[7],
-        bytes[8], bytes[9],
-        bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
     )
 }
 

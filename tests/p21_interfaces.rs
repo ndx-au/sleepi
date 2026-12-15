@@ -11,9 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use sleepi::cli::{Command, check_service, parse_args};
-use sleepi::config::{
-    CommandSpec, IdlePolicy, OnBoot, ProbeSpec, Readiness, ServiceConfig,
-};
+use sleepi::config::{CommandSpec, IdlePolicy, OnBoot, ProbeSpec, Readiness, ServiceConfig};
 use sleepi::dashboard::{is_valid_poll_nonce, spawn_dashboard, validate_dashboard_listener};
 use sleepi::init::run_init;
 use sleepi::lifecycle::LifecycleState;
@@ -22,9 +20,7 @@ use sleepi::mesh::{
     summary_document_from_rows, validate_mesh_request, validate_no_forbidden_keys,
     validate_summary_document,
 };
-use sleepi::proxy::{
-    FrontDoorController, FrontDoorState, InflightTracker, spawn_front_door,
-};
+use sleepi::proxy::{FrontDoorController, FrontDoorState, InflightTracker, spawn_front_door};
 use sleepi::sockets::{
     OperatorHandler, STATUS_SCHEMA, ensure_socket_dir, operator_cancel, operator_snapshot,
     operator_socket_path, operator_wake, service_config_digest, spawn_operator_server,
@@ -51,7 +47,11 @@ fn sample_service(id: &str, listen: &str, upstream: &str) -> ServiceConfig {
         upstream: upstream.to_string(),
         idle: IdlePolicy {
             probe: ProbeSpec::Command(CommandSpec {
-                argv: vec!["/bin/sh".into(), "-c".into(), "echo '{\"idle_seconds\": 42}'".into()],
+                argv: vec![
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    "echo '{\"idle_seconds\": 42}'".into(),
+                ],
             }),
             after_seconds: 30,
             poll_seconds: 5,
@@ -378,7 +378,10 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     assert!(resp_str.contains("action=\"/.sleepi/wake\""));
 
     // 2. Non-POST /.sleepi/wake -> 405
-    let resp405 = send_raw_http(&fd_addr, b"GET /.sleepi/wake HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let resp405 = send_raw_http(
+        &fd_addr,
+        b"GET /.sleepi/wake HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    );
     assert!(String::from_utf8_lossy(&resp405).starts_with("HTTP/1.1 405"));
 
     // 3. Wrong content-type -> 415
@@ -422,7 +425,10 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     assert_eq!(inflight.active_http(), 0);
 
     // Mid-body upstream drop -> client receives < 1000 bytes (truncated/aborted, not clean 1000)
-    let trunc = send_raw_http(&fd_addr, b"GET /truncated HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let trunc = send_raw_http(
+        &fd_addr,
+        b"GET /truncated HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    );
     let sep_t = trunc.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     assert!(trunc[sep_t + 4..].len() < 1000);
     assert_eq!(inflight.active_http(), 0);
@@ -520,7 +526,9 @@ fn p21_s03_init_creates_python_free_demo_and_preserves_existing() {
     assert!(start_sh.contains("demo-upstream"));
 
     // Customize config.json and rerun init -> must preserve existing file
-    let custom = fs::read_to_string(&cfg).unwrap().replace("\"after_seconds\": 30", "\"after_seconds\": 99");
+    let custom = fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("\"after_seconds\": 30", "\"after_seconds\": 99");
     fs::write(&cfg, &custom).unwrap();
     run_init(&home, &fake_bin).unwrap();
     let after = fs::read_to_string(&cfg).unwrap();

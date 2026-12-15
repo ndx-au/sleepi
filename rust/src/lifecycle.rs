@@ -205,14 +205,16 @@ impl<'a> ServiceLifecycle<'a> {
     pub fn cancel_wait(&mut self, identity: &str, generation: u64) -> Result<(), String> {
         let Some(wait) = self.pending_wait.clone() else {
             if let Some((cleared, clearance)) = &self.cleared_wait
-                && cleared.identity == identity && cleared.generation == generation {
-                    return Err(match clearance.as_str() {
-                        "expired" => "Wait expired.".into(),
-                        "cancelled" => "Wait already cancelled.".into(),
-                        "completed" => "Wait already completed.".into(),
-                        other => format!("Wait no longer pending ({other})."),
-                    });
-                }
+                && cleared.identity == identity
+                && cleared.generation == generation
+            {
+                return Err(match clearance.as_str() {
+                    "expired" => "Wait expired.".into(),
+                    "cancelled" => "Wait already cancelled.".into(),
+                    "completed" => "Wait already completed.".into(),
+                    other => format!("Wait no longer pending ({other})."),
+                });
+            }
             return Err("No pending capacity wait.".into());
         };
         if wait.identity != identity {
@@ -241,9 +243,10 @@ impl<'a> ServiceLifecycle<'a> {
             return UpstreamObservation::Ready;
         }
         if let Some(absent) = &self.config.ready.absent_probe
-            && is_ready(&ProbeSpec::Command(absent.clone()), runner, http) {
-                return UpstreamObservation::Absent;
-            }
+            && is_ready(&ProbeSpec::Command(absent.clone()), runner, http)
+        {
+            return UpstreamObservation::Absent;
+        }
         UpstreamObservation::Unknown
     }
 
@@ -297,7 +300,8 @@ impl<'a> ServiceLifecycle<'a> {
 
         match decision.action {
             RestartAction::Wait => {
-                self.startup_error = Some("Recovery could not confirm readiness or absence.".into());
+                self.startup_error =
+                    Some("Recovery could not confirm readiness or absence.".into());
                 self.state = LifecycleState::Unavailable;
                 self.confirmed_absent = false;
             }
@@ -354,10 +358,8 @@ impl<'a> ServiceLifecycle<'a> {
                     return Err(AdmissionError("Startup capacity wait timed out.".into()));
                 }
                 let Some(req_id) = request_id.clone() else {
-                    let reply = client.exchange(
-                        &adm_cfg.socket,
-                        &json!({"version": 1, "op": "begin"}),
-                    )?;
+                    let reply =
+                        client.exchange(&adm_cfg.socket, &json!({"version": 1, "op": "begin"}))?;
                     if reply.status == "ready" {
                         request_id = Some(reply.request_id.clone());
                         self.begin_wait(reply.request_id, adm_cfg.wait_seconds);
@@ -454,10 +456,12 @@ impl<'a> ServiceLifecycle<'a> {
                 self.lifecycle_reason = "Upstream became ready while waiting for capacity.".into();
                 return;
             }
-            let now_plus_deadline = self
-                .clock
-                .monotonic_ns()
-                .saturating_add(self.config.ready.deadline_seconds.saturating_mul(NS_PER_SECOND));
+            let now_plus_deadline = self.clock.monotonic_ns().saturating_add(
+                self.config
+                    .ready
+                    .deadline_seconds
+                    .saturating_mul(NS_PER_SECOND),
+            );
             if now_plus_deadline >= res.expires_ns {
                 self.fail("Startup reservation expired before launch.", true);
                 return;
@@ -467,19 +471,17 @@ impl<'a> ServiceLifecycle<'a> {
                 return;
             }
             if let (Some(c), Some(s)) = (admission_client, storage_obs)
-                && let Err(err) = res.confirm(self.config.ready.deadline_seconds, self.clock, c, s) {
-                    self.fail(&err.0, true);
-                    return;
-                }
+                && let Err(err) = res.confirm(self.config.ready.deadline_seconds, self.clock, c, s)
+            {
+                self.fail(&err.0, true);
+                return;
+            }
             self.lifecycle_reason = "Capacity reserved. Waiting for readiness.".into();
         }
 
         let timeout = Duration::from_secs(self.config.ready.deadline_seconds);
         if let Err(err) = runner.run(&self.config.start, false, Some(timeout)) {
-            self.fail(
-                &format!("Start command failed ({err})."),
-                attempt.is_some(),
-            );
+            self.fail(&format!("Start command failed ({err})."), attempt.is_some());
             return;
         }
         if !is_ready(&self.config.ready.probe, runner, http) {
@@ -642,8 +644,7 @@ impl<'a> ServiceLifecycle<'a> {
             return;
         }
         if self.stop_error.is_none() {
-            self.stop_error =
-                Some("Stop returned successfully without confirming absence.".into());
+            self.stop_error = Some("Stop returned successfully without confirming absence.".into());
         }
         match observed {
             UpstreamObservation::Ready => self.confirm_ready(self.wake_hold.clone()),
@@ -714,9 +715,9 @@ impl<'a> ServiceLifecycle<'a> {
         if let Some(boot_id) = self.boot_id.clone()
             && let Ok(rec) =
                 SavedState::new(boot_id, Some(StableState::Ready), None, hold.clone(), None)
-            {
-                let _ = self.publish(rec);
-            }
+        {
+            let _ = self.publish(rec);
+        }
         self.wake_hold = hold;
         self.confirmed_absent = false;
         self.ready_generation += 1;
@@ -726,9 +727,10 @@ impl<'a> ServiceLifecycle<'a> {
 
     fn confirm_asleep(&mut self, stop_failed: bool) {
         if let Some(boot_id) = self.boot_id.clone()
-            && let Ok(rec) = SavedState::new(boot_id, Some(StableState::Asleep), None, None, None) {
-                let _ = self.publish(rec);
-            }
+            && let Ok(rec) = SavedState::new(boot_id, Some(StableState::Asleep), None, None, None)
+        {
+            let _ = self.publish(rec);
+        }
         self.wake_hold = None;
         self.confirmed_absent = true;
         self.state = if stop_failed {
@@ -748,11 +750,7 @@ impl<'a> ServiceLifecycle<'a> {
     }
 }
 
-pub fn is_ready(
-    probe: &ProbeSpec,
-    runner: &dyn CommandRunner,
-    http: &dyn HttpProbeClient,
-) -> bool {
+pub fn is_ready(probe: &ProbeSpec, runner: &dyn CommandRunner, http: &dyn HttpProbeClient) -> bool {
     match probe {
         ProbeSpec::Command(cmd) => runner.run(cmd, false, Some(Duration::from_secs(5))).is_ok(),
         ProbeSpec::Http(h) => http

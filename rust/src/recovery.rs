@@ -1,7 +1,9 @@
 //! Startup recovery policy matching `src/sleepi/recovery.py` at `2bf28fc`.
 
 use crate::config::OnBoot;
-use crate::state::{SavedState, StableState, StateReadError, StateReadErrorKind, Transition, WakeHold};
+use crate::state::{
+    SavedState, StableState, StateReadError, StateReadErrorKind, Transition, WakeHold,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpstreamObservation {

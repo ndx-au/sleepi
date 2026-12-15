@@ -127,8 +127,10 @@ pub trait BootIdentityProvider: Send + Sync {
 
 /// Filesystem storage observer for startup admission.
 pub trait StorageObserver: Send + Sync {
-    fn observe_storage(&self, config: &AdmissionConfig)
-    -> Result<(u64, StorageEstimate), AdmissionError>;
+    fn observe_storage(
+        &self,
+        config: &AdmissionConfig,
+    ) -> Result<(u64, StorageEstimate), AdmissionError>;
 }
 
 /// Startup capacity admission JSON-RPC client trait.

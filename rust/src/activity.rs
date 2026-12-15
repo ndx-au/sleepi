@@ -127,7 +127,10 @@ pub fn assess(record: &Value) -> Result<(), String> {
         .filter(|&k| obj.get(k) != Some(&Value::Bool(true)))
         .collect();
     if !blockers.is_empty() {
-        return Err(format!("automatic sleep blocked by {}", blockers.join(", ")));
+        return Err(format!(
+            "automatic sleep blocked by {}",
+            blockers.join(", ")
+        ));
     }
     Ok(())
 }

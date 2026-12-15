@@ -97,11 +97,9 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 }
                 "--activity-file" => {
                     i += 1;
-                    activity_file = Some(PathBuf::from(
-                        args.get(i).ok_or_else(|| {
-                            "sleepi: error: --activity-file requires a value".to_string()
-                        })?,
-                    ));
+                    activity_file = Some(PathBuf::from(args.get(i).ok_or_else(|| {
+                        "sleepi: error: --activity-file requires a value".to_string()
+                    })?));
                 }
                 other => {
                     return Err(format!(
@@ -276,8 +274,17 @@ pub fn check_service(service: &ServiceConfig, sock_dir: &Path, clock: &dyn Clock
     let (idle_seconds, probe_error, probe_ok) = match obs {
         Ok(secs) => (Some(secs), Value::Null, true),
         Err(ref err) => {
-            eprintln!("sleepi: probe error for {}: {} ({})", service.id, err.message, err.kind.as_str());
-            (None, json!({"kind": err.kind.as_str(), "message": err.message}), false)
+            eprintln!(
+                "sleepi: probe error for {}: {} ({})",
+                service.id,
+                err.message,
+                err.kind.as_str()
+            );
+            (
+                None,
+                json!({"kind": err.kind.as_str(), "message": err.message}),
+                false,
+            )
         }
     };
 
@@ -458,7 +465,10 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             };
             match spawn_dashboard(&listen, services, socket_dir()) {
                 Ok(handle) => {
-                    println!("Sleepi dashboard listening on http://{}", handle.bind_addr());
+                    println!(
+                        "Sleepi dashboard listening on http://{}",
+                        handle.bind_addr()
+                    );
                     // Block until SIGINT/SIGTERM
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(1));

@@ -127,9 +127,10 @@ impl CommandRunner for ProcessCommandRunner {
             return Err(CommandError::Signaled(sig));
         }
         if let Some(code) = status.code()
-            && code != 0 {
-                return Err(CommandError::ExitStatus(code));
-            }
+            && code != 0
+        {
+            return Err(CommandError::ExitStatus(code));
+        }
         Ok(output)
     }
 }

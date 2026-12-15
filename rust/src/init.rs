@@ -6,8 +6,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::load_config;
@@ -46,8 +46,7 @@ pub fn run_init(home_dir: &Path, sleepi_bin: &Path) -> Result<PathBuf, String> {
     let sleepi_dir = home_dir.join(".sleepi");
     let test_dir = sleepi_dir.join("svc").join("test");
 
-    fs::create_dir_all(&test_dir)
-        .map_err(|e| format!("create {}: {e}", test_dir.display()))?;
+    fs::create_dir_all(&test_dir).map_err(|e| format!("create {}: {e}", test_dir.display()))?;
     fs::set_permissions(&sleepi_dir, fs::Permissions::from_mode(0o700))
         .map_err(|e| format!("chmod {}: {e}", sleepi_dir.display()))?;
 

@@ -209,10 +209,7 @@ fn read_request_head(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Par
         .next()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing path"))?
         .to_string();
-    let version = parts
-        .next()
-        .unwrap_or("HTTP/1.1")
-        .to_string();
+    let version = parts.next().unwrap_or("HTTP/1.1").to_string();
 
     let mut headers = Vec::new();
     loop {
@@ -281,23 +278,47 @@ fn handle_client<C: FrontDoorController>(
     // 1. Handle /.sleepi/wake endpoint
     let path_only = req.raw_path.split('?').next().unwrap_or(&req.raw_path);
     if path_only == "/.sleepi/wake" {
-        handle_wake_endpoint(&req, &mut reader, &mut writer, &controller, &snap, wake_admission);
+        handle_wake_endpoint(
+            &req,
+            &mut reader,
+            &mut writer,
+            &controller,
+            &snap,
+            wake_admission,
+        );
         return;
     }
 
     // 2. Non-ready -> 503 HTML wake page
     if snap.state != LifecycleState::Ready {
-        send_wake_page(&mut writer, 503, "Service Unavailable", &snap, &req.raw_path, None);
+        send_wake_page(
+            &mut writer,
+            503,
+            "Service Unavailable",
+            &snap,
+            &req.raw_path,
+            None,
+        );
         return;
     }
 
     // 3. Ready state validations
     if req.method.eq_ignore_ascii_case("CONNECT") {
-        send_plain(&mut writer, 501, "Not Implemented", "HTTP protocol upgrades are unavailable.\n");
+        send_plain(
+            &mut writer,
+            501,
+            "Not Implemented",
+            "HTTP protocol upgrades are unavailable.\n",
+        );
         return;
     }
     if !req.raw_path.starts_with('/') {
-        send_plain(&mut writer, 400, "Bad Request", "An HTTP path is required.\n");
+        send_plain(
+            &mut writer,
+            400,
+            "Bad Request",
+            "An HTTP path is required.\n",
+        );
         return;
     }
 
@@ -316,7 +337,12 @@ fn handle_client<C: FrontDoorController>(
         if !req.method.eq_ignore_ascii_case("GET")
             || header_value(&req.headers, "sec-websocket-key").is_none()
         {
-            send_plain(&mut writer, 400, "Bad Request", "Invalid WebSocket upgrade request.\n");
+            send_plain(
+                &mut writer,
+                400,
+                "Bad Request",
+                "Invalid WebSocket upgrade request.\n",
+            );
             return;
         }
         forward_websocket(&req, reader, writer, &controller, &snap);
@@ -385,7 +411,11 @@ fn handle_wake_endpoint<C: FrontDoorController>(
 
     let return_to = sanitize_return_path(return_raw.as_deref());
     if snap.can_wake && controller.snapshot().wake_admission == wake_admission {
-        let duration = if duplicate_seconds { None } else { seconds_raw.as_deref() };
+        let duration = if duplicate_seconds {
+            None
+        } else {
+            seconds_raw.as_deref()
+        };
         let seconds = match parse_wake_seconds(duration) {
             Ok(s) => s,
             Err(msg) => {
@@ -525,7 +555,12 @@ fn forward_http<C: FrontDoorController>(
     let _ = up_writer.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = up_writer.set_write_timeout(Some(Duration::from_secs(30)));
     let Ok(up_read_stream) = up_writer.try_clone() else {
-        send_plain(client_writer, 503, "Service Unavailable", "Upstream unavailable.\n");
+        send_plain(
+            client_writer,
+            503,
+            "Service Unavailable",
+            "Upstream unavailable.\n",
+        );
         return;
     };
 
@@ -534,12 +569,18 @@ fn forward_http<C: FrontDoorController>(
     let is_chunked_req = header_value(&req.headers, "transfer-encoding")
         .map(|v| v.to_ascii_lowercase().contains("chunked"))
         .unwrap_or(false);
-    let content_length = header_value(&req.headers, "content-length")
-        .and_then(|v| v.parse::<u64>().ok());
+    let content_length =
+        header_value(&req.headers, "content-length").and_then(|v| v.parse::<u64>().ok());
 
-    let mut out_head = format!("{} {} {}\r\nHost: {}\r\nConnection: close\r\n", req.method, req.raw_path, req.version, host_header);
+    let mut out_head = format!(
+        "{} {} {}\r\nHost: {}\r\nConnection: close\r\n",
+        req.method, req.raw_path, req.version, host_header
+    );
     if !has_auth && let Some(ui) = userinfo {
-        out_head.push_str(&format!("Authorization: Basic {}\r\n", base64_encode(ui.as_bytes())));
+        out_head.push_str(&format!(
+            "Authorization: Basic {}\r\n",
+            base64_encode(ui.as_bytes())
+        ));
     }
     if is_chunked_req {
         out_head.push_str("Transfer-Encoding: chunked\r\n");
@@ -554,7 +595,12 @@ fn forward_http<C: FrontDoorController>(
     out_head.push_str("\r\n");
 
     if up_writer.write_all(out_head.as_bytes()).is_err() {
-        send_plain(client_writer, 503, "Service Unavailable", "Upstream unavailable.\n");
+        send_plain(
+            client_writer,
+            503,
+            "Service Unavailable",
+            "Upstream unavailable.\n",
+        );
         return;
     }
 
@@ -598,7 +644,12 @@ fn forward_http<C: FrontDoorController>(
     let mut up_reader = BufReader::new(up_read_stream);
     let mut status_line = String::new();
     if up_reader.read_line(&mut status_line).unwrap_or(0) == 0 {
-        send_plain(client_writer, 503, "Service Unavailable", "Upstream unavailable.\n");
+        send_plain(
+            client_writer,
+            503,
+            "Service Unavailable",
+            "Upstream unavailable.\n",
+        );
         return;
     }
     let mut resp_headers = Vec::new();
@@ -621,8 +672,8 @@ fn forward_http<C: FrontDoorController>(
     let resp_chunked = header_value(&resp_headers, "transfer-encoding")
         .map(|v| v.to_ascii_lowercase().contains("chunked"))
         .unwrap_or(false);
-    let resp_len = header_value(&resp_headers, "content-length")
-        .and_then(|v| v.parse::<u64>().ok());
+    let resp_len =
+        header_value(&resp_headers, "content-length").and_then(|v| v.parse::<u64>().ok());
 
     let mut client_head = format!("{}\r\n", status_line.trim_end_matches(['\r', '\n']));
     if resp_chunked {
@@ -702,12 +753,7 @@ fn relay_chunked_body<R: BufRead, W: Write>(reader: &mut R, writer: &mut W) -> i
                 "truncated chunked stream",
             ));
         }
-        let hex = size_line
-            .trim()
-            .split(';')
-            .next()
-            .unwrap_or("")
-            .trim();
+        let hex = size_line.trim().split(';').next().unwrap_or("").trim();
         let size = usize::from_str_radix(hex, 16)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid chunk size"))?;
         writer.write_all(size_line.as_bytes())?;
@@ -771,14 +817,24 @@ fn forward_websocket<C: FrontDoorController>(
         Ok(v) => v,
         Err(_) => {
             controller.connection_lost(snap.generation);
-            send_plain(&mut client_writer, 502, "Bad Gateway", "WebSocket upstream unavailable.\n");
+            send_plain(
+                &mut client_writer,
+                502,
+                "Bad Gateway",
+                "WebSocket upstream unavailable.\n",
+            );
             return;
         }
     };
     let _ = up_writer.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = up_writer.set_write_timeout(Some(Duration::from_secs(30)));
     let Ok(up_read_stream) = up_writer.try_clone() else {
-        send_plain(&mut client_writer, 502, "Bad Gateway", "WebSocket upstream unavailable.\n");
+        send_plain(
+            &mut client_writer,
+            502,
+            "Bad Gateway",
+            "WebSocket upstream unavailable.\n",
+        );
         return;
     };
 
@@ -798,7 +854,12 @@ fn forward_websocket<C: FrontDoorController>(
     out_head.push_str("\r\n");
 
     if up_writer.write_all(out_head.as_bytes()).is_err() || up_writer.flush().is_err() {
-        send_plain(&mut client_writer, 502, "Bad Gateway", "WebSocket handshake failed.\n");
+        send_plain(
+            &mut client_writer,
+            502,
+            "Bad Gateway",
+            "WebSocket handshake failed.\n",
+        );
         return;
     }
 
@@ -806,7 +867,12 @@ fn forward_websocket<C: FrontDoorController>(
     let mut up_reader = BufReader::new(up_read_stream);
     let mut status_line = String::new();
     if up_reader.read_line(&mut status_line).unwrap_or(0) == 0 {
-        send_plain(&mut client_writer, 502, "Bad Gateway", "WebSocket handshake failed.\n");
+        send_plain(
+            &mut client_writer,
+            502,
+            "Bad Gateway",
+            "WebSocket handshake failed.\n",
+        );
         return;
     }
     let mut resp_head = status_line.clone();

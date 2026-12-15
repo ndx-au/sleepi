@@ -36,7 +36,9 @@ pub fn parse_wake_seconds(raw: Option<&str>) -> Result<u64, String> {
     let Some(value) = value else {
         return Err("Enter a nonnegative whole number of seconds.".into());
     };
-    value.parse().map_err(|_| "Wake duration is out of range.".into())
+    value
+        .parse()
+        .map_err(|_| "Wake duration is out of range.".into())
 }
 
 pub fn html_escape(s: &str) -> String {

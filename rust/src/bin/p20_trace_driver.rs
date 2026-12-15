@@ -20,8 +20,8 @@ use sleepi::local_status::classify_cancel;
 use sleepi::policy::ShutdownObservations;
 use sleepi::state::StateStore;
 use sleepi::traits::{
-    AdmissionClient, CommandRunner, FakeClock, HttpProbeClient, HttpProbeError,
-    HttpProbeResponse, StorageObserver,
+    AdmissionClient, CommandRunner, FakeClock, HttpProbeClient, HttpProbeError, HttpProbeResponse,
+    StorageObserver,
 };
 
 struct ScriptedEffects {
@@ -118,12 +118,11 @@ impl HttpProbeClient for ScriptedEffects {
 }
 
 impl AdmissionClient for ScriptedEffects {
-    fn exchange(
-        &self,
-        _socket: &str,
-        params: &Value,
-    ) -> Result<AdmissionReply, AdmissionError> {
-        let op = params.get("op").and_then(Value::as_str).unwrap_or("unknown");
+    fn exchange(&self, _socket: &str, params: &Value) -> Result<AdmissionReply, AdmissionError> {
+        let op = params
+            .get("op")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
         self.record(format!("admission:{op}"));
         if op == "release" {
             return Ok(AdmissionReply {

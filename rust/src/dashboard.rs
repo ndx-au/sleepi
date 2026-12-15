@@ -19,8 +19,7 @@ pub const DEFAULT_DASHBOARD_LISTEN: &str = "127.0.0.1:8765";
 pub const MAX_BODY_BYTES: usize = 4096;
 pub const MAX_JS_SAFE_INT: u64 = 9_007_199_254_740_991;
 
-const CSP: &str =
-    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const PAGE_HTML: &str = r#"<!doctype html>
 <html lang="en">
@@ -98,9 +97,7 @@ fn is_allowed_private_ip(ip: IpAddr) -> bool {
 
 fn is_allowed_ipv4(v4: Ipv4Addr) -> bool {
     let [a, b, _, _] = v4.octets();
-    v4.is_loopback()
-        || v4.is_private()
-        || (a == 100 && (64..=127).contains(&b)) // CGNAT 100.64.0.0/10
+    v4.is_loopback() || v4.is_private() || (a == 100 && (64..=127).contains(&b)) // CGNAT 100.64.0.0/10
 }
 
 fn is_allowed_ipv6(v6: Ipv6Addr) -> bool {
@@ -150,8 +147,8 @@ pub fn spawn_dashboard(
     } else {
         format!("{bind_host}:{port}")
     };
-    let listener =
-        TcpListener::bind(&bind_target).map_err(|e| format!("bind dashboard {bind_target}: {e}"))?;
+    let listener = TcpListener::bind(&bind_target)
+        .map_err(|e| format!("bind dashboard {bind_target}: {e}"))?;
     let actual_addr = listener
         .local_addr()
         .map(|a| a.to_string())
@@ -233,23 +230,47 @@ fn handle_dashboard_conn(
 
     // Boundary middleware: Host == authority, Origin == http://<authority>, reject Sec-Fetch-Site: cross-site
     if get_hdr("host") != Some(authority) {
-        send_response(&mut writer, 403, "Forbidden", "text/plain; charset=utf-8", b"Forbidden\n");
+        send_response(
+            &mut writer,
+            403,
+            "Forbidden",
+            "text/plain; charset=utf-8",
+            b"Forbidden\n",
+        );
         return;
     }
     if let Some(sfs) = get_hdr("sec-fetch-site")
         && sfs.eq_ignore_ascii_case("cross-site")
     {
-        send_response(&mut writer, 403, "Forbidden", "text/plain; charset=utf-8", b"Forbidden\n");
+        send_response(
+            &mut writer,
+            403,
+            "Forbidden",
+            "text/plain; charset=utf-8",
+            b"Forbidden\n",
+        );
         return;
     }
     let expected_origin = format!("http://{authority}");
     match get_hdr("origin") {
         Some(orig) if orig != expected_origin => {
-            send_response(&mut writer, 403, "Forbidden", "text/plain; charset=utf-8", b"Forbidden\n");
+            send_response(
+                &mut writer,
+                403,
+                "Forbidden",
+                "text/plain; charset=utf-8",
+                b"Forbidden\n",
+            );
             return;
         }
         None if method.eq_ignore_ascii_case("POST") => {
-            send_response(&mut writer, 403, "Forbidden", "text/plain; charset=utf-8", b"Forbidden\n");
+            send_response(
+                &mut writer,
+                403,
+                "Forbidden",
+                "text/plain; charset=utf-8",
+                b"Forbidden\n",
+            );
             return;
         }
         _ => {}
@@ -289,12 +310,22 @@ fn handle_dashboard_conn(
                 })
                 .unwrap_or("");
             if !is_valid_poll_nonce(poll) {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "invalid poll nonce"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid poll nonce"}),
+                );
                 return;
             }
             let clock = SystemClock;
             let rows = operator_snapshot(services, sock_dir, &clock);
-            send_json(&mut writer, 200, "OK", &json!({"poll": poll, "services": rows}));
+            send_json(
+                &mut writer,
+                200,
+                "OK",
+                &json!({"poll": poll, "services": rows}),
+            );
         }
         ("POST", "/api/wake") => {
             let ct = get_hdr("content-type").unwrap_or("");
@@ -322,15 +353,30 @@ fn handle_dashboard_conn(
             }
             let mut body = vec![0u8; len];
             if len > 0 && reader.read_exact(&mut body).is_err() {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "incomplete body"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "incomplete body"}),
+                );
                 return;
             }
             let Ok(val) = serde_json::from_slice::<Value>(&body) else {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "invalid JSON"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid JSON"}),
+                );
                 return;
             };
             let Some(obj) = val.as_object() else {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "expected object"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "expected object"}),
+                );
                 return;
             };
             if obj.len() != 2 || !obj.contains_key("id") || !obj.contains_key("seconds") {
@@ -343,7 +389,12 @@ fn handle_dashboard_conn(
                 return;
             }
             let Some(id) = obj.get("id").and_then(Value::as_str) else {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "id must be string"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "id must be string"}),
+                );
                 return;
             };
             let Some(seconds) = obj.get("seconds").and_then(Value::as_u64) else {
@@ -356,19 +407,39 @@ fn handle_dashboard_conn(
                 return;
             };
             if seconds > MAX_JS_SAFE_INT {
-                send_json(&mut writer, 400, "Bad Request", &json!({"error": "seconds out of range"}));
+                send_json(
+                    &mut writer,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "seconds out of range"}),
+                );
                 return;
             }
             let Some(svc) = services.iter().find(|s| s.id == id) else {
-                send_json(&mut writer, 404, "Not Found", &json!({"error": "unknown service"}));
+                send_json(
+                    &mut writer,
+                    404,
+                    "Not Found",
+                    &json!({"error": "unknown service"}),
+                );
                 return;
             };
             match operator_wake(svc, sock_dir, seconds) {
                 Ok(_) => {
-                    send_json(&mut writer, 202, "Accepted", &json!({"status": "Wake accepted"}));
+                    send_json(
+                        &mut writer,
+                        202,
+                        "Accepted",
+                        &json!({"status": "Wake accepted"}),
+                    );
                 }
                 Err(e) if e.contains("connect") => {
-                    send_json(&mut writer, 503, "Service Unavailable", &json!({"error": e}));
+                    send_json(
+                        &mut writer,
+                        503,
+                        "Service Unavailable",
+                        &json!({"error": e}),
+                    );
                 }
                 Err(e) => {
                     send_json(&mut writer, 409, "Conflict", &json!({"error": e}));
@@ -376,7 +447,13 @@ fn handle_dashboard_conn(
             }
         }
         _ => {
-            send_response(&mut writer, 404, "Not Found", "text/plain; charset=utf-8", b"Not Found\n");
+            send_response(
+                &mut writer,
+                404,
+                "Not Found",
+                "text/plain; charset=utf-8",
+                b"Not Found\n",
+            );
         }
     }
 }

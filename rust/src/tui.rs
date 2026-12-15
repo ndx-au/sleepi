@@ -28,7 +28,10 @@ pub fn render_screen(rows: &[Value]) -> String {
     out.push_str("ID\tSTATE\tREMAINING\tCAN_WAKE\tREASON\n");
     for row in rows {
         let id = row.get("id").and_then(Value::as_str).unwrap_or("?");
-        let state = row.get("state").and_then(Value::as_str).unwrap_or("unknown");
+        let state = row
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
         let rem = match row.get("remaining_min_awake_seconds") {
             Some(Value::Number(n)) => format!("{n}s"),
             _ => "-".to_string(),
@@ -60,7 +63,10 @@ pub fn run_tui(services: &[ServiceConfig], sock_dir: &Path) -> Result<(), String
         stdout.flush().map_err(|e| e.to_string())?;
 
         let mut line = String::new();
-        let n = stdin.lock().read_line(&mut line).map_err(|e| e.to_string())?;
+        let n = stdin
+            .lock()
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
         if n == 0 {
             break;
         }
@@ -79,13 +85,19 @@ pub fn run_tui(services: &[ServiceConfig], sock_dir: &Path) -> Result<(), String
                 writeln!(stdout, "Unknown service: {id}").ok();
                 continue;
             };
-            let row = rows.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(id));
+            let row = rows
+                .iter()
+                .find(|r| r.get("id").and_then(Value::as_str) == Some(id));
             let can_wake = row
                 .and_then(|r| r.get("can_wake"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if !can_wake {
-                writeln!(stdout, "Wake disabled for {id} (daemon unreachable or not wakeable).").ok();
+                writeln!(
+                    stdout,
+                    "Wake disabled for {id} (daemon unreachable or not wakeable)."
+                )
+                .ok();
                 continue;
             }
             let secs = match parts.next() {

@@ -146,8 +146,7 @@ pub fn load_mesh_share(path: &Path) -> bool {
 
 /// Parse and validate a configuration JSON string.
 pub fn parse_config_str(raw: &str) -> Result<RootConfig, ConfigError> {
-    let document: Value =
-        serde_json::from_str(raw).map_err(|e| ConfigError(e.to_string()))?;
+    let document: Value = serde_json::from_str(raw).map_err(|e| ConfigError(e.to_string()))?;
     let root = require_object(&document, "config", &["services", "mesh"])?;
     let mesh_share = validate_mesh(root.get("mesh"))?;
     let entries = root
@@ -212,9 +211,10 @@ fn require_object<'a>(
 fn require_seconds(value: Option<&Value>, label: &str, minimum: u64) -> Result<u64, ConfigError> {
     if let Some(Value::Number(n)) = value
         && let Some(v) = n.as_u64()
-            && v >= minimum {
-                return Ok(v);
-            }
+        && v >= minimum
+    {
+        return Ok(v);
+    }
     Err(ConfigError(format!(
         "{label} must be an integer of at least {minimum} seconds"
     )))
@@ -223,23 +223,23 @@ fn require_seconds(value: Option<&Value>, label: &str, minimum: u64) -> Result<u
 fn require_url(value: Option<&Value>, label: &str) -> Result<String, ConfigError> {
     if let Some(Value::String(s)) = value
         && !s.is_empty()
-            && !s.contains('#')
-            && !s
-                .chars()
-                .any(|c| c.is_whitespace() || (c as u32) < 32 || (c as u32) == 127)
-            && let Some(rest) = s
-                .strip_prefix("http://")
-                .or_else(|| s.strip_prefix("https://"))
-            {
-                let authority = rest.split(['/', '?']).next().unwrap_or("");
-                let hostport = authority
-                    .rsplit_once('@')
-                    .map(|(_, hp)| hp)
-                    .unwrap_or(authority);
-                if valid_url_hostport(hostport) {
-                    return Ok(s.clone());
-                }
-            }
+        && !s.contains('#')
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || (c as u32) < 32 || (c as u32) == 127)
+        && let Some(rest) = s
+            .strip_prefix("http://")
+            .or_else(|| s.strip_prefix("https://"))
+    {
+        let authority = rest.split(['/', '?']).next().unwrap_or("");
+        let hostport = authority
+            .rsplit_once('@')
+            .map(|(_, hp)| hp)
+            .unwrap_or(authority);
+        if valid_url_hostport(hostport) {
+            return Ok(s.clone());
+        }
+    }
     Err(ConfigError(format!(
         "{label} must be an absolute HTTP or HTTPS URL without a fragment"
     )))
@@ -260,10 +260,7 @@ fn valid_url_hostport(hostport: &str) -> bool {
             return true;
         }
         if let Some(port_str) = after.strip_prefix(':') {
-            return port_str
-                .parse::<u16>()
-                .map(|p| p > 0)
-                .unwrap_or(false);
+            return port_str.parse::<u16>().map(|p| p > 0).unwrap_or(false);
         }
         return false;
     }
@@ -271,10 +268,7 @@ fn valid_url_hostport(hostport: &str) -> bool {
         if host.is_empty() || host.contains(':') {
             return false;
         }
-        port_str
-            .parse::<u16>()
-            .map(|p| p > 0)
-            .unwrap_or(false)
+        port_str.parse::<u16>().map(|p| p > 0).unwrap_or(false)
     } else {
         true
     }
@@ -285,26 +279,25 @@ fn require_listen(value: Option<&Value>, label: &str) -> Result<String, ConfigEr
         && !s
             .chars()
             .any(|c| c.is_whitespace() || (c as u32) < 32 || (c as u32) == 127)
-            && let Some((host, port_str)) = s.rsplit_once(':')
-                && !port_str.is_empty()
-                    && port_str.len() <= 5
-                    && port_str.bytes().all(|b| b.is_ascii_digit())
-                    && let Ok(port) = port_str.parse::<u16>()
-                        && port >= 1 {
-                            if let Some(inner) =
-                                host.strip_prefix('[').and_then(|h| h.strip_suffix(']'))
-                            {
-                                if inner.parse::<std::net::Ipv6Addr>().is_ok() {
-                                    return Ok(s.clone());
-                                }
-                            } else if !host.is_empty()
-                                && !host
-                                    .chars()
-                                    .any(|c| matches!(c, ':' | '/' | '?' | '#' | '@' | '[' | ']'))
-                            {
-                                return Ok(s.clone());
-                            }
-                        }
+        && let Some((host, port_str)) = s.rsplit_once(':')
+        && !port_str.is_empty()
+        && port_str.len() <= 5
+        && port_str.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(port) = port_str.parse::<u16>()
+        && port >= 1
+    {
+        if let Some(inner) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+            if inner.parse::<std::net::Ipv6Addr>().is_ok() {
+                return Ok(s.clone());
+            }
+        } else if !host.is_empty()
+            && !host
+                .chars()
+                .any(|c| matches!(c, ':' | '/' | '?' | '#' | '@' | '[' | ']'))
+        {
+            return Ok(s.clone());
+        }
+    }
     Err(ConfigError(format!(
         "{label} must be host:port (use [host]:port for IPv6)"
     )))
@@ -312,25 +305,26 @@ fn require_listen(value: Option<&Value>, label: &str) -> Result<String, ConfigEr
 
 fn require_argv(value: Option<&Value>, label: &str) -> Result<CommandSpec, ConfigError> {
     if let Some(Value::Array(items)) = value
-        && !items.is_empty() {
-            let mut argv = Vec::with_capacity(items.len());
-            let mut valid = true;
-            for (idx, item) in items.iter().enumerate() {
-                if let Some(s) = item.as_str() {
-                    if s.contains('\0') || (idx == 0 && s.is_empty()) {
-                        valid = false;
-                        break;
-                    }
-                    argv.push(s.to_string());
-                } else {
+        && !items.is_empty()
+    {
+        let mut argv = Vec::with_capacity(items.len());
+        let mut valid = true;
+        for (idx, item) in items.iter().enumerate() {
+            if let Some(s) = item.as_str() {
+                if s.contains('\0') || (idx == 0 && s.is_empty()) {
                     valid = false;
                     break;
                 }
-            }
-            if valid {
-                return Ok(CommandSpec { argv });
+                argv.push(s.to_string());
+            } else {
+                valid = false;
+                break;
             }
         }
+        if valid {
+            return Ok(CommandSpec { argv });
+        }
+    }
     Err(ConfigError(format!(
         "{label} must be an array of strings with an executable first"
     )))
@@ -386,7 +380,9 @@ fn parse_admission(
         .and_then(Value::as_str)
         .filter(|p| Path::new(p).is_absolute() && !p.contains('\0'))
         .ok_or_else(|| {
-            ConfigError(format!("{label}.socket must be an absolute Unix socket path"))
+            ConfigError(format!(
+                "{label}.socket must be an absolute Unix socket path"
+            ))
         })?
         .to_string();
 
@@ -548,7 +544,10 @@ fn parse_service(value: &Value, label: &str) -> Result<ServiceConfig, ConfigErro
     };
 
     let absent_probe = match ready.get("absent_probe") {
-        Some(v) => Some(require_action(Some(v), &format!("{ready_label}.absent_probe"))?),
+        Some(v) => Some(require_action(
+            Some(v),
+            &format!("{ready_label}.absent_probe"),
+        )?),
         None => None,
     };
     let admission = match service.get("admission") {
@@ -682,7 +681,8 @@ mod tests {
         let adm = root.services[0].admission.as_ref().unwrap();
         assert_eq!(adm.wait_seconds, 30);
 
-        let too_long = valid_admission.replace("\"deadline_seconds\": 55", "\"deadline_seconds\": 56");
+        let too_long =
+            valid_admission.replace("\"deadline_seconds\": 55", "\"deadline_seconds\": 56");
         assert!(parse_config_str(&too_long).is_err());
     }
 }

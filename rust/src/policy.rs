@@ -2,8 +2,7 @@
 
 use crate::config::IdlePolicy;
 
-#[derive(Debug, Clone, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ShutdownObservations {
     pub idle_seconds: Option<u64>,
     pub remaining_min_awake_seconds: Option<f64>,
@@ -11,7 +10,6 @@ pub struct ShutdownObservations {
     pub request_veto_revision: Option<u64>,
     pub request_activity_changed: bool,
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShutdownOutcome {
@@ -63,12 +61,13 @@ pub fn decide_shutdown(
     let remaining = observations.remaining_min_awake_seconds;
     let veto_active = observations.request_veto_active;
     if let Some(rem) = remaining
-        && rem > 0.0 {
-            return ShutdownDecision {
-                outcome: ShutdownOutcome::Defer,
-                reasons: vec!["Minimum-awake interval remains."],
-            };
-        }
+        && rem > 0.0
+    {
+        return ShutdownDecision {
+            outcome: ShutdownOutcome::Defer,
+            reasons: vec!["Minimum-awake interval remains."],
+        };
+    }
     if policy.veto_inflight_requests && veto_active == Some(true) {
         return ShutdownDecision {
             outcome: ShutdownOutcome::Defer,

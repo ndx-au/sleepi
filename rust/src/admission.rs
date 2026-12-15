@@ -174,11 +174,7 @@ impl Reservation {
 pub struct UnixAdmissionClient;
 
 impl AdmissionClient for UnixAdmissionClient {
-    fn exchange(
-        &self,
-        socket: &str,
-        params: &Value,
-    ) -> Result<AdmissionReply, AdmissionError> {
+    fn exchange(&self, socket: &str, params: &Value) -> Result<AdmissionReply, AdmissionError> {
         let seq = RPC_IDS.fetch_add(1, Ordering::Relaxed);
         let msg = json!({
             "jsonrpc": "2.0",
@@ -213,7 +209,10 @@ impl AdmissionClient for UnixAdmissionClient {
         {
             return Err(err());
         }
-        let res = obj.get("result").and_then(Value::as_object).ok_or_else(err)?;
+        let res = obj
+            .get("result")
+            .and_then(Value::as_object)
+            .ok_or_else(err)?;
         let version = res.get("version").and_then(Value::as_u64).ok_or_else(err)?;
         let request_id = res
             .get("request_id")

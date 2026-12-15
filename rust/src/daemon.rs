@@ -159,7 +159,8 @@ impl ServiceRuntime {
                 LifecycleState::Ready => {
                     let now_ns = self.clock.monotonic_ns();
                     let new_until = now_ns.saturating_add(seconds.saturating_mul(NS_PER_SECOND));
-                    st.wake_until_ns = Some(st.wake_until_ns.map_or(new_until, |u| u.max(new_until)));
+                    st.wake_until_ns =
+                        Some(st.wake_until_ns.map_or(new_until, |u| u.max(new_until)));
                     st.last_observed_ns = now_ns;
                     return Ok(());
                 }
@@ -242,7 +243,9 @@ impl ServiceRuntime {
             if st.lifecycle_state != LifecycleState::Ready {
                 return;
             }
-            let remaining = st.wake_until_ns.map(|u| u.saturating_sub(now_ns) / NS_PER_SECOND);
+            let remaining = st
+                .wake_until_ns
+                .map(|u| u.saturating_sub(now_ns) / NS_PER_SECOND);
             let veto_active = if self.config.idle.veto_inflight_requests {
                 Some(self.inflight.active_http() > 0)
             } else {
@@ -305,7 +308,10 @@ impl ServiceRuntime {
         };
         let (idle_seconds, probe_error) = match &st.last_idle {
             Some(Ok(secs)) => (Value::Number((*secs).into()), Value::Null),
-            Some(Err(e)) => (Value::Null, json!({"kind": e.kind.as_str(), "message": e.message})),
+            Some(Err(e)) => (
+                Value::Null,
+                json!({"kind": e.kind.as_str(), "message": e.message}),
+            ),
             None => (Value::Null, Value::Null),
         };
         let report = json!({
@@ -440,7 +446,12 @@ impl OperatorHandler for ServiceRuntime {
 
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String> {
         let snap = self.local_status_snapshot();
-        validate_cancel_against_status(&snap, wait_identity, wait_generation, self.clock.monotonic_ns())?;
+        validate_cancel_against_status(
+            &snap,
+            wait_identity,
+            wait_generation,
+            self.clock.monotonic_ns(),
+        )?;
         let mut st = self.state.lock().unwrap();
         st.pending_wait = None;
         st.lifecycle_state = LifecycleState::Asleep;
@@ -508,16 +519,24 @@ pub fn run_daemon(
 ) -> Result<(), String> {
     SIG_STOP.store(false, Ordering::SeqCst);
     unsafe {
-        libc::signal(libc::SIGINT, handle_signal as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, handle_signal as *const () as libc::sighandler_t);
+        libc::signal(
+            libc::SIGINT,
+            handle_signal as *const () as libc::sighandler_t,
+        );
+        libc::signal(
+            libc::SIGTERM,
+            handle_signal as *const () as libc::sighandler_t,
+        );
     }
 
     ensure_socket_dir(&sock_dir)?;
 
     let store = match state_dir {
-        Some(dir) => Some(Arc::new(
-            StateStore::open(&dir).map_err(|e| format!("open state dir {}: {e}", dir.display()))?,
-        )),
+        Some(dir) => {
+            Some(Arc::new(StateStore::open(&dir).map_err(|e| {
+                format!("open state dir {}: {e}", dir.display())
+            })?))
+        }
         None => None,
     };
     let boot_id = LinuxProcSource::default().read_boot_id().ok();
@@ -562,11 +581,9 @@ pub fn run_daemon(
 
     let _mesh_handle: Option<MeshServerHandle> = if mesh_share {
         let rts = runtimes.clone();
-        let mh = spawn_mesh_server_handle(
-            mesh_socket_path(&sock_dir),
-            clock.clone(),
-            move || Some(rts.iter().map(|r| r.local_status_snapshot()).collect()),
-        )?;
+        let mh = spawn_mesh_server_handle(mesh_socket_path(&sock_dir), clock.clone(), move || {
+            Some(rts.iter().map(|r| r.local_status_snapshot()).collect())
+        })?;
         Some(mh)
     } else {
         None

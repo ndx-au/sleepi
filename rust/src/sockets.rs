@@ -45,8 +45,8 @@ pub fn ensure_socket_dir(dir: &Path) -> Result<(), String> {
 
 /// Verify socket directory is a real directory owned by current UID with `0o700`.
 pub fn verify_socket_dir(dir: &Path) -> Result<(), String> {
-    let meta = fs::symlink_metadata(dir)
-        .map_err(|e| format!("stat socket dir {}: {e}", dir.display()))?;
+    let meta =
+        fs::symlink_metadata(dir).map_err(|e| format!("stat socket dir {}: {e}", dir.display()))?;
     if !meta.file_type().is_dir() {
         return Err(format!("{} is not a directory", dir.display()));
     }
@@ -136,8 +136,7 @@ pub fn operator_rpc(sock_path: &Path, request: &Value) -> Result<Value, String> 
         .map_err(|e| format!("connect {}: {e}", sock_path.display()))?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    let mut payload =
-        serde_json::to_vec(request).map_err(|e| format!("serialize request: {e}"))?;
+    let mut payload = serde_json::to_vec(request).map_err(|e| format!("serialize request: {e}"))?;
     payload.push(b'\n');
     stream
         .write_all(&payload)

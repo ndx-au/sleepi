@@ -181,6 +181,9 @@ mod tests {
             classify_cancel("abc", 2, Some(&ineligible)),
             CancelClassification::Reject
         );
-        assert_eq!(classify_cancel("abc", 2, None), CancelClassification::Reject);
+        assert_eq!(
+            classify_cancel("abc", 2, None),
+            CancelClassification::Reject
+        );
     }
 }

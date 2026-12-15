@@ -195,9 +195,10 @@ impl StateStore {
         }
 
         if let Some(parent) = dir.parent()
-            && !parent.as_os_str().is_empty() {
-                fsync_dir(parent)?;
-            }
+            && !parent.as_os_str().is_empty()
+        {
+            fsync_dir(parent)?;
+        }
 
         Ok(Self {
             directory: dir,
@@ -402,14 +403,14 @@ pub fn decode_state(raw: &[u8], service_id: &str) -> Result<SavedState, String> 
         _ => return Err("invalid wake hold fields".to_string()),
     };
 
-    let pending_wake_seconds = match obj.get("pending_wake_seconds") {
-        Some(Value::Null) => None,
-        Some(Value::Number(n)) => Some(
-            n.as_u64()
-                .ok_or_else(|| "pending wake duration requires a starting transition".to_string())?,
-        ),
-        _ => return Err("pending wake duration requires a starting transition".to_string()),
-    };
+    let pending_wake_seconds =
+        match obj.get("pending_wake_seconds") {
+            Some(Value::Null) => None,
+            Some(Value::Number(n)) => Some(n.as_u64().ok_or_else(|| {
+                "pending wake duration requires a starting transition".to_string()
+            })?),
+            _ => return Err("pending wake duration requires a starting transition".to_string()),
+        };
 
     SavedState::new(boot_id, stable, transition, wake_hold, pending_wake_seconds)
 }
