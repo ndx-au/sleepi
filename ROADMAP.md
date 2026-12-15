@@ -285,6 +285,16 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 **Exit gates.** Prove no implicit listeners, probes or lifecycle actions during setup, safe permissions, atomic writes, cancellation and idempotence. Never overwrite user changes. Verify --check and NDU deferred activation with a disposable service.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P12-S01](https://github.com/ndx-au/sleepi/issues/67) | Generate a validated loopback example with `sleepi init`, explicit paths, safe permissions, atomic writes and no automatic workload, listeners, probes or lifecycle actions | None |
+| [P12-S02](https://github.com/ndx-au/sleepi/issues/69) | `sleepi init --guide` and recovery diagnostics for missing, malformed, unreadable and ready configuration with path, next command and wiki | [P12-S01](https://github.com/ndx-au/sleepi/issues/67) |
+| [P12-S03](https://github.com/ndx-au/sleepi/issues/70) | Cancellable, idempotent init that never overwrites user changes | [P12-S01](https://github.com/ndx-au/sleepi/issues/67) |
+| [P12-S04](https://github.com/ndx-au/sleepi/issues/74) | Configured bare invocation serves; verify `--check` and NDU deferred activation with a disposable service | [P12-S01](https://github.com/ndx-au/sleepi/issues/67), [P12-S02](https://github.com/ndx-au/sleepi/issues/69) |
+| [P12-S05](https://github.com/ndx-au/sleepi/issues/75) | Independent phase-exit verification of all integrated gates and known-bad controls | [P12-S01](https://github.com/ndx-au/sleepi/issues/67), [P12-S02](https://github.com/ndx-au/sleepi/issues/69), [P12-S03](https://github.com/ndx-au/sleepi/issues/70), [P12-S04](https://github.com/ndx-au/sleepi/issues/74) |
+
 ## P13 · Passive status and cancellation eligibility
 
 **M7 entry.** Existing lifecycle fixtures suffice. Independent of P12.
@@ -292,6 +302,15 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 **Outcome.** Expose versioned local status with explicit pending wait identity, generation, eligibility and reasons. Revalidate on confirmed cancellation. Provide documented supported, unsupported and stale examples for Ops Man.
 
 **Exit gates.** Demonstrate zero wake or idle reset on reads, exactly one cancellation for a matching eligible wait, and rejection after expiry, identity change, race or duplicate. Preserve transfer veto and background work.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P13-S01](https://github.com/ndx-au/sleepi/issues/68) | Expose versioned local status with pending wait identity, generation, eligibility and reasons | [P05-S01](https://github.com/ndx-au/sleepi/issues/27), [P11-S04](https://github.com/ndx-au/sleepi/issues/64) |
+| [P13-S02](https://github.com/ndx-au/sleepi/issues/71) | Revalidate confirmed cancellation against pending wait eligibility | [P13-S01](https://github.com/ndx-au/sleepi/issues/68) |
+| [P13-S03](https://github.com/ndx-au/sleepi/issues/72) | Document Ops Man supported, unsupported and stale status examples | [P13-S01](https://github.com/ndx-au/sleepi/issues/68), [P13-S02](https://github.com/ndx-au/sleepi/issues/71) |
+| [P13-S04](https://github.com/ndx-au/sleepi/issues/73) | Independently verify passive status and cancellation eligibility gates | [P13-S01](https://github.com/ndx-au/sleepi/issues/68), [P13-S02](https://github.com/ndx-au/sleepi/issues/71), [P13-S03](https://github.com/ndx-au/sleepi/issues/72), [P08-S04](https://github.com/ndx-au/sleepi/issues/53) |
 
 ## P14 · Service summary for mesh
 
