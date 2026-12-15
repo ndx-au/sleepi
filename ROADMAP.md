@@ -451,6 +451,15 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 
 **Exit gates.** Exercise all P19 contracts end to end, including backpressure, disconnects, malformed inputs and unavailable providers. Compare real response bytes and service effects. Demonstrate a clean install and demo on a host without Python and preserve existing configuration.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P21-S01](https://github.com/ndx-au/sleepi/issues/113) | Native CLI operator commands (`--check`, `init`, `init --guide`, `status`, `summary`, `wake`, `cancel`, `tui`, `dashboard`, bare daemon), passive Unix-socket snapshots (`.sock`, `.op`), and opt-in mesh summaries (`summary-v1` + sample-age preservation + privacy fail-closed) | [P20-S05](https://github.com/ndx-au/sleepi/issues/112) |
+| [P21-S02](https://github.com/ndx-au/sleepi/issues/114) | Native HTTP front-door proxy, streaming upload/response fidelity, WebSocket upgrade relay & request-veto exclusion, wake page & admission deduplication, backpressure/disconnect handling, opt-in web dashboard, and SSH TUI | [P21-S01](https://github.com/ndx-au/sleepi/issues/113) |
+| [P21-S03](https://github.com/ndx-au/sleepi/issues/115) | Native setup (`sleepi init`), Python-free bundled `test` demo service, opt-in native installation/service integration preserving existing config, and end-to-end differential parity against Python (`2bf28fc`) across response bytes, service effects, backpressure/disconnects, malformed inputs, unavailable providers, and clean Python-free install + demo | [P21-S01](https://github.com/ndx-au/sleepi/issues/113), [P21-S02](https://github.com/ndx-au/sleepi/issues/114), [P19-S02](https://github.com/ndx-au/sleepi/issues/106) |
+| [P21-S04](https://github.com/ndx-au/sleepi/issues/116) | Independent phase-exit verification of all integrated P21 gates and known-bad controls | [P21-S01](https://github.com/ndx-au/sleepi/issues/113), [P21-S02](https://github.com/ndx-au/sleepi/issues/114), [P21-S03](https://github.com/ndx-au/sleepi/issues/115) |
+
 ## P22 · Differential qualification and reversible alpha
 
 **M9 entry.** P21. Reuse P15–P18 evidence and retain operator-only gates. Measure matched CPU, RSS, startup, wake latency, throughput and installation cost on the same hardware. Publish sanitized platform results and document regressions.
