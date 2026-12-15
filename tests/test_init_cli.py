@@ -21,8 +21,7 @@ from sleepi.init import WIKI_URL, classify_config
 from .support import CLI
 
 REPO = Path(__file__).resolve().parents[1]
-NDU_SUMMARY = Path("/home/bilbo/code/ndu/protocol/examples/summary.json")
-NDU_PIN = "09d0941"
+NDU_SUMMARY = REPO / "docs" / "mesh" / "summary-v1" / "pinned-ndu-summary.json"
 
 
 def _listening_ports() -> set[int]:
@@ -263,14 +262,12 @@ class InitCLI(unittest.TestCase):
         services = load_config(config)
         self.assertEqual(services[0].listen, f"127.0.0.1:{front_port}")
 
-        # Pin NDU summary shape for synthetic reference only (no live mesh).
-        if NDU_SUMMARY.is_file():
-            summary = json.loads(NDU_SUMMARY.read_text(encoding="utf-8"))
-            self.assertEqual(summary["version"], 1)
-            self.assertIn("sleepi", summary["providers"])
-            self.assertEqual(
-                set(summary["providers"]["sleepi"]), {"age_ms", "awake", "asleep"}
-            )
+        # Check the vendored contract without a running mesh or sibling checkout.
+        summary = json.loads(NDU_SUMMARY.read_text(encoding="utf-8"))
+        self.assertEqual(summary["version"], 1)
+        self.assertEqual(
+            set(summary["providers"]["sleepi"]), {"age_ms", "awake", "asleep"}
+        )
 
         before_ports = _listening_ports()
         before_mesh = _process_cmdline_mentions("meshd")
@@ -355,9 +352,6 @@ class InitCLI(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 daemon.kill()
                 daemon.wait(timeout=5)
-
-        # Document deferred activation: ordinary paths never start mesh.
-        self.assertEqual(NDU_PIN, "09d0941")
 
 
 if __name__ == "__main__":

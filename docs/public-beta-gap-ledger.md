@@ -29,5 +29,5 @@ This ledger tracks the [P16 · Public beta qualification](../ROADMAP.md#p16--pub
 | Licensing | Pass | MIT License in [LICENSE](../LICENSE) and `pyproject.toml`; dotProgress MIT notice in [.progress/LICENSE](../.progress/LICENSE). |
 | Security posture | Pass (in-repo) | Loopback-only defaults (`127.0.0.1`), `0700`/`0600` state/config permissions, advisory state locking, fail-closed JSON/probe validation, no default network/mesh listener. |
 | Anonymous standalone install | Pass (lab/fixture) | `scripts/install-user.sh` and `python -m pip install .` succeed without GitHub CLI authentication or a sibling NDU checkout. |
-| Private data & history scan | **Gap (minor)** | No secrets or tokens found in tracked files. `tests/test_init_cli.py:24` references a local path (`/home/bilbo/code/ndu/protocol/examples/summary.json`); clean up before public visibility. Full git-history scrub should also be confirmed prior to any visibility change. |
+| Private data & history scan | **Gap (history review)** | The initial scan found no secrets or tokens in tracked files. The init CLI regression now reads the vendored [NDU summary fixture](mesh/summary-v1/pinned-ndu-summary.json) from this repository. The full Git history review remains pending. |
 | Repository visibility & release | Unchanged | Held private; no public-beta release or announcement. |
