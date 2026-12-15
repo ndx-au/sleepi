@@ -11,6 +11,10 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::activity::{ProbeError, observe_idle};
+use crate::admission::{
+    AdmissionError, StartupTicket, SystemStorageObserver, UnixAdmissionClient, acquire,
+    validate_reply,
+};
 use crate::boot::LinuxProcSource;
 use crate::commands::ProcessCommandRunner;
 use crate::config::{ProbeSpec, ServiceConfig};
@@ -31,7 +35,7 @@ use crate::sockets::{
 use crate::state::{
     SavedState, StableState, StateReadError, StateReadErrorKind, StateStore, Transition, WakeHold,
 };
-use crate::traits::{BootIdentityProvider, Clock, SystemClock};
+use crate::traits::{AdmissionClient, BootIdentityProvider, Clock, SystemClock};
 
 static SIG_STOP: AtomicBool = AtomicBool::new(false);
 
@@ -254,6 +258,11 @@ impl ServiceRuntime {
         self.persist(st, Some(StableState::Asleep), None, None, None);
     }
 
+    fn persist_start(&self, st: &mut LiveState, seconds: Option<u64>) -> bool {
+        let stable = st.saved.as_ref().and_then(|record| record.stable);
+        self.persist(st, stable, Some(Transition::Starting), None, seconds)
+    }
+
     fn begin_start(&self, st: &mut LiveState, seconds: Option<u64>) -> Result<bool, String> {
         if let Some(err) = &st.state_error {
             return Err(err.clone());
@@ -282,12 +291,15 @@ impl ServiceRuntime {
             LifecycleState::Starting => Ok(false),
             LifecycleState::Checking if seconds.is_some() => Err("checking upstream state".into()),
             LifecycleState::Asleep | LifecycleState::Failed | LifecycleState::Checking => {
-                let stable = st.saved.as_ref().and_then(|record| record.stable);
-                if !self.persist(st, stable, Some(Transition::Starting), None, seconds) {
+                if self.config.admission.is_none() && !self.persist_start(st, seconds) {
                     return Err(st.reason.clone());
                 }
                 st.lifecycle_state = LifecycleState::Starting;
-                st.reason = "waking".into();
+                st.reason = if self.config.admission.is_some() {
+                    "Checking startup capacity.".into()
+                } else {
+                    "waking".into()
+                };
                 st.last_observed_ns = now;
                 self.wake_admission.fetch_add(1, Ordering::SeqCst);
                 Ok(true)
@@ -297,20 +309,145 @@ impl ServiceRuntime {
     }
 
     fn finish_start(&self, seconds: Option<u64>) -> Result<(), String> {
+        if self.config.admission.is_none() {
+            return self.launch_start(seconds, false);
+        }
+        match self.admit_start(seconds) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let mut st = self.state.lock().unwrap();
+                st.lifecycle_state = LifecycleState::Failed;
+                st.last_observed_ns = self.clock.monotonic_ns();
+                st.reason = error.0.clone();
+                Err(error.0)
+            }
+        }
+    }
+
+    fn admit_start(&self, seconds: Option<u64>) -> Result<(), AdmissionError> {
+        let policy = self
+            .config
+            .admission
+            .as_ref()
+            .expect("admission configured");
+        let client = UnixAdmissionClient;
+        let observer = SystemStorageObserver;
+        let deadline = self.deadline(policy.wait_seconds);
+        let ttl_ms = self
+            .config
+            .ready
+            .deadline_seconds
+            .saturating_add(5)
+            .saturating_mul(1000);
+        let mut ticket = None;
+        let reservation = loop {
+            let now = self.clock.monotonic_ns();
+            if SIG_STOP.load(Ordering::SeqCst) || now >= deadline {
+                return Err(AdmissionError("Startup capacity wait timed out.".into()));
+            }
+            let delay = if let Some(owned) = &ticket {
+                let owned: &StartupTicket<'_> = owned;
+                match acquire(
+                    policy,
+                    &owned.identity,
+                    self.config.ready.deadline_seconds,
+                    self.clock.as_ref(),
+                    &client,
+                    &observer,
+                )? {
+                    Ok(reservation) => break reservation,
+                    Err(delay) => delay,
+                }
+            } else {
+                let reply =
+                    client.exchange(&policy.socket, &json!({"version": 1, "op": "begin"}))?;
+                if reply.status == "ready" {
+                    ticket = Some(StartupTicket {
+                        config: policy,
+                        client: &client,
+                        identity: reply.request_id,
+                    });
+                    continue;
+                }
+                validate_reply(&reply, ttl_ms)?
+            };
+            let retry_at = self
+                .clock
+                .monotonic_ns()
+                .saturating_add(delay.saturating_mul(1_000_000));
+            let until = deadline.min(retry_at);
+            while self.clock.monotonic_ns() < until && !SIG_STOP.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_nanos(
+                    until
+                        .saturating_sub(self.clock.monotonic_ns())
+                        .min(100_000_000),
+                ));
+            }
+        };
+        if self.clock.monotonic_ns() >= deadline || SIG_STOP.load(Ordering::SeqCst) {
+            return Err(AdmissionError("Startup capacity wait timed out.".into()));
+        }
+
+        match self.observe_upstream() {
+            UpstreamObservation::Ready => {
+                let hold =
+                    seconds.map(|duration| WakeHold::new(duration, self.clock.monotonic_ns()));
+                self.confirm_ready(
+                    &mut self.state.lock().unwrap(),
+                    hold,
+                    "Upstream became ready while waiting for capacity.",
+                );
+                return Ok(());
+            }
+            UpstreamObservation::Absent => {}
+            UpstreamObservation::Unknown => {
+                return Err(AdmissionError(
+                    "Cannot confirm absence before launch.".into(),
+                ));
+            }
+        }
+        {
+            let mut st = self.state.lock().unwrap();
+            if !self.persist_start(&mut st, seconds) {
+                return Err(AdmissionError(st.reason.clone()));
+            }
+            st.reason = "Capacity reserved. Confirming upstream state.".into();
+        }
+        reservation.confirm(
+            self.config.ready.deadline_seconds,
+            self.clock.as_ref(),
+            &client,
+            &observer,
+        )?;
+        if SIG_STOP.load(Ordering::SeqCst) {
+            return Err(AdmissionError("Supervisor is stopping.".into()));
+        }
+        // Keep the ticket alive until the launch and its readiness check complete.
+        let result = self.launch_start(seconds, true).map_err(AdmissionError);
+        drop(ticket);
+        result
+    }
+
+    fn launch_start(&self, seconds: Option<u64>, admitted: bool) -> Result<(), String> {
         let runner = ProcessCommandRunner;
         let http = StdHttpProbeClient;
+        let window = self.config.ready.deadline_seconds;
+        let launch_deadline = self.deadline(window);
+        let command_timeout = if admitted { window } else { window.max(5) };
         let result = crate::traits::CommandRunner::run(
             &runner,
             &self.config.start,
             false,
-            Some(Duration::from_secs(
-                self.config.ready.deadline_seconds.max(5),
-            )),
+            Some(Duration::from_secs(command_timeout)),
         );
         let failure = match result {
             Err(err) => format!("start failed: {err}"),
             Ok(_) => {
-                let deadline = self.deadline(self.config.ready.deadline_seconds);
+                let deadline = if admitted {
+                    launch_deadline
+                } else {
+                    self.deadline(window)
+                };
                 while self.clock.monotonic_ns() <= deadline && !SIG_STOP.load(Ordering::SeqCst) {
                     if is_ready(&self.config.ready.probe, &runner, &http) {
                         let hold = seconds
@@ -525,31 +662,40 @@ impl ServiceRuntime {
     }
 }
 
-impl OperatorHandler for ServiceRuntime {
+struct OperatorBridge {
+    runtime: Arc<ServiceRuntime>,
+}
+
+impl OperatorHandler for OperatorBridge {
     fn status(&self) -> Value {
-        self.local_status_snapshot()
+        self.runtime.local_status_snapshot()
     }
 
     fn wake(&self, seconds: u64) -> Result<(), String> {
-        if self.begin_start(&mut self.state.lock().unwrap(), Some(seconds))? {
-            self.finish_start(Some(seconds))?;
+        let rt = &self.runtime;
+        if rt.config.admission.is_some() {
+            return rt.trigger_wake(seconds);
+        }
+        if rt.begin_start(&mut rt.state.lock().unwrap(), Some(seconds))? {
+            rt.finish_start(Some(seconds))?;
         }
         Ok(())
     }
 
     fn cancel(&self, wait_identity: &str, wait_generation: u64) -> Result<(), String> {
-        let snap = self.local_status_snapshot();
+        let rt = &self.runtime;
+        let snap = rt.local_status_snapshot();
         validate_cancel_against_status(
             &snap,
             wait_identity,
             wait_generation,
-            self.clock.monotonic_ns(),
+            rt.clock.monotonic_ns(),
         )?;
-        let mut st = self.state.lock().unwrap();
+        let mut st = rt.state.lock().unwrap();
         st.pending_wait = None;
         st.lifecycle_state = LifecycleState::Asleep;
         st.reason = "wait cancelled".to_string();
-        st.last_observed_ns = self.clock.monotonic_ns();
+        st.last_observed_ns = rt.clock.monotonic_ns();
         Ok(())
     }
 }
@@ -659,7 +805,9 @@ pub fn run_daemon(
 
         let oh = spawn_operator_server(
             operator_socket_path(&sock_dir, &svc.listen),
-            Arc::clone(&rt),
+            Arc::new(OperatorBridge {
+                runtime: Arc::clone(&rt),
+            }),
         )?;
         op_handles.push(oh);
 

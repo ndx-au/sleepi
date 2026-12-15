@@ -2,10 +2,17 @@
 //! `src/sleepi/admission.py` at `2bf28fc`. Never consulted for shutdown.
 
 use std::fmt;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+
+#[cfg(target_os = "linux")]
+use std::fs::{self, File, OpenOptions};
+#[cfg(target_os = "linux")]
+use std::os::fd::AsRawFd;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -100,6 +107,77 @@ pub struct Reservation {
     pub expires_ns: u64,
 }
 
+/// Acquire capacity for an existing provider request. A retry leaves the
+/// ticket with its caller so it can wait or release it without first starting.
+pub fn acquire(
+    config: &AdmissionConfig,
+    request_id: &str,
+    deadline_seconds: u64,
+    clock: &dyn Clock,
+    client: &dyn AdmissionClient,
+    storage_obs: &dyn StorageObserver,
+) -> Result<Result<Reservation, u64>, AdmissionError> {
+    let (inode, storage) = storage_obs.observe_storage(config)?;
+    let ttl_s = deadline_seconds.saturating_add(5);
+    let sent_ns = clock.monotonic_ns();
+    let reply = client.exchange(
+        &config.socket,
+        &json!({
+            "version": 1,
+            "op": "acquire",
+            "request_id": request_id,
+            "ram_bytes": config.memory_bytes,
+            "ttl_s": ttl_s,
+            "storage": storage,
+        }),
+    )?;
+    let delay = validate_reply(&reply, ttl_s.saturating_mul(1000))?;
+    if delay != 0 {
+        return Ok(Err(delay));
+    }
+    let remaining_ns = reply.remaining_ms.unwrap_or(0).saturating_mul(1_000_000);
+    Ok(Ok(Reservation {
+        config: config.clone(),
+        request_id: request_id.into(),
+        ttl_s,
+        storage,
+        inode,
+        expires_ns: sent_ns.saturating_add(remaining_ns),
+    }))
+}
+
+pub fn release(
+    config: &AdmissionConfig,
+    request_id: &str,
+    client: &dyn AdmissionClient,
+) -> Result<(), AdmissionError> {
+    let reply = client.exchange(
+        &config.socket,
+        &json!({"version": 1, "request_id": request_id, "op": "release"}),
+    )?;
+    if reply.status != "released" {
+        return Err(AdmissionError(
+            "Capacity provider unavailable or invalid.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// A ticket is released on every ordinary exit, even if acquire or launch fails.
+pub struct StartupTicket<'a> {
+    pub config: &'a AdmissionConfig,
+    pub client: &'a dyn AdmissionClient,
+    pub identity: String,
+}
+
+impl Drop for StartupTicket<'_> {
+    fn drop(&mut self) {
+        if release(self.config, &self.identity, self.client).is_err() {
+            eprintln!("sleepi: capacity release unconfirmed. Relying on expiry.");
+        }
+    }
+}
+
 impl Reservation {
     /// Re-confirm reservation right before launch without extending the first grant.
     pub fn confirm(
@@ -152,20 +230,81 @@ impl Reservation {
 
     /// Best-effort release of the reservation.
     pub fn release(&self, client: &dyn AdmissionClient) -> Result<(), AdmissionError> {
-        let reply = client.exchange(
-            &self.config.socket,
-            &json!({
-                "version": 1,
-                "request_id": self.request_id,
-                "op": "release",
-            }),
-        )?;
-        if reply.status != "released" {
-            return Err(AdmissionError(
-                "Capacity provider unavailable or invalid.".into(),
-            ));
+        release(&self.config, &self.request_id, client)
+    }
+}
+
+/// Observe the destination and root inside this daemon's own mount namespace.
+pub struct SystemStorageObserver;
+
+#[cfg(target_os = "linux")]
+fn free_bytes(file: &File) -> std::io::Result<u64> {
+    let mut result = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // The descriptor remains open, and fstatvfs initializes the result on success.
+    if unsafe { libc::fstatvfs(file.as_raw_fd(), result.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let result = unsafe { result.assume_init() };
+    Ok(
+        u64::try_from(u128::from(result.f_bavail) * u128::from(result.f_frsize))
+            .unwrap_or(u64::MAX),
+    )
+}
+
+impl StorageObserver for SystemStorageObserver {
+    fn observe_storage(
+        &self,
+        config: &AdmissionConfig,
+    ) -> Result<(u64, StorageEstimate), AdmissionError> {
+        #[cfg(target_os = "linux")]
+        {
+            let error = |_| AdmissionError("Cannot observe startup storage.".into());
+            let path = fs::canonicalize(&config.destination).map_err(error)?;
+            let open_dir = |path: &std::path::Path| {
+                OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
+                    .open(path)
+            };
+            let destination = open_dir(&path).map_err(error)?;
+            let root = open_dir(std::path::Path::new("/")).map_err(error)?;
+            let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", destination.as_raw_fd()))
+                .map_err(error)?;
+            let mount_id = info
+                .lines()
+                .find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse::<u64>().ok())
+                .ok_or_else(|| AdmissionError("Cannot observe startup storage mount.".into()))?;
+            let stat = destination.metadata().map_err(error)?;
+            let available_bytes = free_bytes(&destination).map_err(error)?;
+            let root_available_bytes = free_bytes(&root).map_err(error)?;
+            if available_bytes < config.expected_bytes || root_available_bytes == 0 {
+                return Err(AdmissionError("Startup storage lacks space.".into()));
+            }
+            let destination_path = path
+                .into_os_string()
+                .into_string()
+                .map_err(|_| AdmissionError("Startup storage path is not valid UTF-8.".into()))?;
+            Ok((
+                stat.ino(),
+                StorageEstimate {
+                    destination: destination_path,
+                    required_mount: None,
+                    filesystem: stat.dev(),
+                    mount_id,
+                    expected_bytes: config.expected_bytes,
+                    available_bytes,
+                    root_filesystem: root.metadata().map_err(error)?.dev(),
+                    root_available_bytes,
+                },
+            ))
         }
-        Ok(())
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = config;
+            Err(AdmissionError(
+                "Startup storage observation requires Linux.".into(),
+            ))
+        }
     }
 }
 
@@ -194,7 +333,7 @@ impl AdmissionClient for UnixAdmissionClient {
         stream.write_all(&encoded).map_err(|_| err())?;
         stream.flush().map_err(|_| err())?;
 
-        let mut reader = BufReader::new(stream);
+        let mut reader = BufReader::new(stream.take((MAX_LINE_BYTES + 1) as u64));
         let mut line = Vec::new();
         let n = reader.read_until(b'\n', &mut line).map_err(|_| err())?;
         if n == 0 || line.len() > MAX_LINE_BYTES || !line.ends_with(b"\n") {
@@ -232,6 +371,37 @@ impl AdmissionClient for UnixAdmissionClient {
             .to_string();
         let remaining_ms = res.get("remaining_ms").and_then(Value::as_u64);
         let retry_ms = res.get("retry_ms").and_then(Value::as_u64);
+
+        let expected_fields = match status.as_str() {
+            "ready" | "granted" => Some("remaining_ms"),
+            "retry" => Some("retry_ms"),
+            _ => None,
+        };
+        let common_fields = ["version", "request_id", "reason", "status"];
+        if res.len() != common_fields.len() + usize::from(expected_fields.is_some())
+            || !common_fields.iter().all(|key| res.contains_key(*key))
+            || expected_fields.is_some_and(|key| !res.contains_key(key))
+        {
+            return Err(err());
+        }
+        if params["op"] == "begin" {
+            let valid_ready = status == "ready"
+                && reason == "request_created"
+                && (1..=64).contains(&request_id.len())
+                && request_id.trim() == request_id
+                && request_id
+                    .bytes()
+                    .all(|b| b.is_ascii_graphic() || b == b' ')
+                && remaining_ms.is_some_and(|n| (1..=120000).contains(&n));
+            if !valid_ready && !(status == "retry" && request_id.is_empty()) {
+                return Err(err());
+            }
+        } else if params["request_id"].as_str() != Some(&request_id) {
+            return Err(err());
+        }
+        if version != 1 {
+            return Err(err());
+        }
 
         Ok(AdmissionReply {
             version,

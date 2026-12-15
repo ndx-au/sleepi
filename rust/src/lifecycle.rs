@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::activity::{ProbeError, observe_idle};
-use crate::admission::{AdmissionError, Reservation, validate_reply};
+use crate::admission::{AdmissionError, Reservation, acquire, release, validate_reply};
 use crate::config::{ProbeSpec, ServiceConfig};
 use crate::local_status::{PendingWait, PendingWaitSnapshot};
 use crate::policy::{ShutdownDecision, ShutdownObservations, ShutdownOutcome, decide_shutdown};
@@ -372,33 +372,15 @@ impl<'a> ServiceLifecycle<'a> {
                     }
                     continue;
                 };
-                let (inode, est) = storage.observe_storage(&adm_cfg)?;
-                let ttl_s = self.config.ready.deadline_seconds + 5;
-                let sent_ns = self.clock.monotonic_ns();
-                let reply = client.exchange(
-                    &adm_cfg.socket,
-                    &json!({
-                        "version": 1,
-                        "op": "acquire",
-                        "request_id": req_id,
-                        "ram_bytes": adm_cfg.memory_bytes,
-                        "ttl_s": ttl_s,
-                        "storage": est,
-                    }),
-                )?;
-                let delay = validate_reply(&reply, ttl_s * 1000)?;
-                if delay == 0 {
-                    let rem_ns = reply.remaining_ms.unwrap_or(0).saturating_mul(1_000_000);
-                    return Ok(Reservation {
-                        config: adm_cfg.clone(),
-                        request_id: req_id,
-                        ttl_s,
-                        storage: est,
-                        inode,
-                        expires_ns: sent_ns.saturating_add(rem_ns),
-                    });
-                }
-                return Err(AdmissionError("Startup capacity wait timed out.".into()));
+                return acquire(
+                    &adm_cfg,
+                    &req_id,
+                    self.config.ready.deadline_seconds,
+                    self.clock,
+                    client,
+                    storage,
+                )?
+                .map_err(|_| AdmissionError("Startup capacity wait timed out.".into()));
             }
         })();
 
@@ -424,10 +406,7 @@ impl<'a> ServiceLifecycle<'a> {
                 };
                 self.clear_wait(clearance);
                 if let Some(req_id) = request_id {
-                    let _ = client.exchange(
-                        &adm_cfg.socket,
-                        &json!({"version": 1, "request_id": req_id, "op": "release"}),
-                    );
+                    let _ = release(&adm_cfg, &req_id, client);
                 }
                 self.fail(&err.0, true);
             }
