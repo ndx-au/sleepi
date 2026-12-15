@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-15T09:56:04Z",
+  "reconciledAt": "2026-12-15T09:58:19Z",
   "roadmapSha256": "eda98a5dd67a118c647e0cbcd39c46db4e84983279ad62fab43a6f68ac30a723",
   "phases": {
     "P00": {
@@ -1662,15 +1662,14 @@
           "id": "P19-S01",
           "number": 105,
           "url": "https://github.com/ndx-au/sleepi/issues/105",
-          "state": "OPEN",
-          "stateReason": "REOPENED",
-          "updatedAt": "2026-12-15T09:55:19Z",
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T09:58:10Z",
           "evidence": [
-            "https://github.com/ndx-au/sleepi/issues/105#issuecomment-7730474697"
+            "https://github.com/ndx-au/sleepi/issues/105#issuecomment-7730474697",
+            "https://github.com/ndx-au/sleepi/issues/105#issuecomment-7730854124"
           ],
-          "blockingEvidence": [
-            "https://github.com/ndx-au/sleepi/issues/105#issuecomment-7730781719"
-          ],
+          "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false
         },
