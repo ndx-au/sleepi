@@ -2,7 +2,7 @@
 
 Measured the frozen Python release at
 `2bf28fc48f71b5cfa0965cb054026de6e953d613` and the native candidate at
-`c6d974ac0ddaf6a9238c3880810f8d0959276725`. Both ran in sequence on the same
+`11eaeccc69812c3082c61c33e78064b675cb9468`. Both ran in sequence on the same
 Debian 13 x86_64 host with eight logical CPUs, an Intel Xeon E5-2690 v4, kernel
 `6.12.121+deb13-amd64`, Python 3.12.13 and Rust 1.97.1. Each installation and
 daemon used separate scratch paths, state and loopback fixtures. Python remains
@@ -16,23 +16,23 @@ launchers.
 
 | Metric | Python | Rust |
 | --- | ---: | ---: |
-| Daemon CPU, percentage of one core over 10 seconds | 0.10% | 1.20% |
-| Daemon RSS, median of 5 samples | 38.08 MiB | 2.78 MiB |
-| Daemon PSS, median of 5 samples | 29.28 MiB | 1.15 MiB |
-| Offline `--check` process wall time, median of 5 | 596.85 ms | 10.19 ms |
-| Launch to first TCP connection, median of 3 | 578.51 ms | 12.10 ms |
-| Form submission to fixture readiness, median of 3 | 247.54 ms | 245.04 ms |
-| Fixture readiness to correct proxied body, median of 3 | 16.25 ms | 12.80 ms |
-| Form submission to correct proxied body, median of 3 | 265.64 ms | 261.65 ms |
-| Small proxied request, median of 50 | 3.63 ms | 10.25 ms |
-| Small proxied request, 95th percentile of 50 | 4.35 ms | 10.49 ms |
-| Full 8 MiB proxied body, single sample | 139.97 MiB/s | 206.08 MiB/s |
-| Offline user installer, single fresh home | 8,123.36 ms | 23.00 ms |
-| Installed footprint | 27.12 MiB | 1.30 MiB |
+| Daemon CPU, percentage of one core over 10 seconds | 0.00% | 1.00% |
+| Daemon RSS, median of 5 samples | 38.28 MiB | 2.84 MiB |
+| Daemon PSS, median of 5 samples | 29.26 MiB | 1.17 MiB |
+| Offline `--check` process wall time, median of 5 | 580.82 ms | 9.21 ms |
+| Launch to first TCP connection, median of 3 | 526.07 ms | 12.74 ms |
+| Form submission to fixture readiness, median of 3 | 256.77 ms | 239.15 ms |
+| Fixture readiness to correct proxied body, median of 3 | 16.93 ms | 16.30 ms |
+| Form submission to correct proxied body, median of 3 | 279.38 ms | 248.56 ms |
+| Small proxied request, median of 50 | 4.06 ms | 10.28 ms |
+| Small proxied request, 95th percentile of 50 | 5.48 ms | 10.84 ms |
+| Full 8 MiB proxied body, single sample | 168.80 MiB/s | 169.43 MiB/s |
+| Offline user installer, single fresh home | 8,392.99 ms | 19.01 ms |
+| Installed footprint | 27.12 MiB | 1.33 MiB |
 | Added runtime package dependencies | 15 | 0 |
 
 CPU measures the supervisor process only. The Python and Rust windows lasted
-10.011 and 10.005 seconds and recorded one and twelve CPU ticks respectively.
+10.012 and 10.005 seconds and recorded 0 and 10 CPU ticks respectively.
 Wake timing begins just before the HTTP form request. The fixed fixture delays
 readiness for 100 ms after binding and records its monotonic readiness time.
 Application readiness ends when the proxied response includes the expected
@@ -78,6 +78,8 @@ records through the frozen Python package for all three installed launchers.
 | Remove Rust's readiness observation | Missing or invalid observations |
 | Add an invalid Python request observation | Missing or invalid observations |
 | Substitute HTTP 500 for Rust's accepted wake in the report | Unapproved contract difference |
+| Clear both contract records | Missing contract observations |
+| Replace both request p95 summaries with zero | Summary disagrees with valid request samples |
 | Serve the wrong 1 MiB body at the correct HTTP status and size | Both runs rejected the content and released both ports |
 | Corrupt the rollback snapshot | Invalid snapshot detected before writing the active state or launcher |
 
@@ -88,27 +90,33 @@ Each stage executed one start and one stop. It protected six config, notes and
 helper files. It compared the saved state at upgrade and restored the exact
 snapshot and Python launcher before the final cycle.
 
-## Open contract regression
+## Installed recovery
 
-**Major — an active wake hold shortens after restarting the native supervisor.**
-In a separate installed-launcher run, both runtimes used a 3-second default hold
-and a 1-second idle poll. Each received one wake POST with
-`seconds=14&return_to=/`. After the proxied body arrived, the saved Python
-record contained a 14-second hold and the native record contained no hold. Each
-supervisor was stopped and restarted while its own upstream remained ready.
-Live `--check` reported 13 seconds remaining for Python and 2 seconds for Rust.
-Both ran only one start. The loss of the selected hold can allow an early stop.
-This keeps the Linux comparison issue open for remediation.
+Two restart regressions in the earlier native build `c6d974a` were reproduced
+independently on [#117](https://github.com/ndx-au/sleepi/issues/117#issuecomment-7740241340).
+A 14-second wake hold disappeared on disk and the native supervisor reported
+2 seconds remaining after restart, while Python reported 13 seconds. On a
+synthetic prior boot ID, the native supervisor also ignored a saved ready
+target with `on_boot=restore` and an absent upstream.
 
-To reproduce with the loopback fixture, configure
-`wake.min_awake_seconds = 3`, `idle.poll_seconds = 1`, and an idle probe
-returning `{"idle_seconds":60}`. Start the installed launcher and wait for
-the wake form. Submit the 14-second form, wait for the proxied body, then read
-`wake_hold` in the service record under the selected config's state directory.
-Stop only the supervisor and restart it with the same config and state. Read
-`remaining_min_awake_seconds` from the first `--check` result with
-`observation_source` equal to `live`. Keep the other runtime stopped while
-performing each trial.
+The current candidate persisted the full 14-second hold in both runtimes.
+After restarting only the supervisor on the same boot, Python reported
+13 seconds remaining and Rust reported 14.
+The harness compared each runtime's remaining time with its original
+monotonic deadline and the saved hold after restart with the pre-restart
+record. Each runtime started its upstream once.
+
+A prior-boot ready record produced HTTP 200 and one start in both runtimes.
+A prior-boot asleep record produced HTTP 503 and no starts. An unknown upstream
+produced an unavailable state with the original record intact. Both runtimes
+withheld lifecycle actions and preserved an invalid record. These tests use a
+synthetic prior boot identity. They exercise installed recovery without
+qualifying a real host reboot.
+
+The hold check rejected clearing the saved hold before restarting, and the
+ready restore check rejected the HTTP 503 and zero starts from a fixture with
+an asleep record. Every run closed both loopback listeners. The matched Linux
+suite found zero remaining contract differences in the checks described here.
 
 ## Reproduce in scratch
 
@@ -128,6 +136,9 @@ cargo +1.97.1 build --locked --offline --release --bin sleepi
 python -B -m tests.p22_comparison \
   --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
   --work-dir "$job/p22" --output "$job/p22.json"
+python -B -m tests.p22_recovery \
+  --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
+  --work-dir "$job/recovery" --output "$job/recovery.json"
 python -B -m tests.p22_rollback \
   --native-bin "$CARGO_TARGET_DIR/release/sleepi" --wheel-dir "$job/wheels" \
   --work-dir "$job/rollback" --output "$job/rollback.json"

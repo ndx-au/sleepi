@@ -12,9 +12,9 @@ qualification, packaging through NDU and cutover decision are tracked in
 1. Stop the Python supervisor and suspend any automatic restart. Confirm the
    process and front-door listener have stopped. Finish or defer active timers
    and application work before stopping. The P22 rehearsal starts the migration
-   with the fixture confirmed asleep and its state saved. An active hold shortens
-   after a native supervisor restart at the candidate revision. Complete active
-   holds before this trial. The measured reproduction is in the Linux comparison.
+   with the fixture confirmed asleep and its state saved. The separate Linux
+   restart check preserves an active wake hold within a runtime. This migration
+   rehearsal verifies the switch between runtimes using a stable asleep snapshot.
 2. Locate the selected config and its state directory. The default user config
    is `~/.sleepi/config.json` and its default state directory is
    `~/.sleepi/config.json.state`. If the supervisor uses `--state-dir`, use the
