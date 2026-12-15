@@ -475,7 +475,12 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 return ExitCode::from(1);
             };
             let mesh_share = load_mesh_share(&cfg_path);
-            match run_daemon(services, mesh_share, state_dir, socket_dir()) {
+            let state_dir = state_dir.unwrap_or_else(|| {
+                let mut path = cfg_path.into_os_string();
+                path.push(".state");
+                PathBuf::from(path)
+            });
+            match run_daemon(services, mesh_share, Some(state_dir), socket_dir()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("sleepi: daemon error: {e}");

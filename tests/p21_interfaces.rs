@@ -447,7 +447,10 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     // Sanitize helpers
     assert_eq!(sanitize_return_path(Some("http://evil.com")), "/");
     assert_eq!(redirect_location("//evil"), "/.//evil");
-    assert_eq!(parse_wake_seconds(Some("45"), 10).unwrap(), 45);
+    assert_eq!(parse_wake_seconds(Some("45")).unwrap(), 45);
+    for invalid in [None, Some(""), Some("invalid")] {
+        assert!(parse_wake_seconds(invalid).is_err());
+    }
 }
 
 #[test]

@@ -31,17 +31,12 @@ pub fn redirect_location(return_to: &str) -> String {
 }
 
 /// Parse `seconds` form field: ASCII decimal nonnegative integer.
-pub fn parse_wake_seconds(raw: Option<&str>, default_seconds: u64) -> Result<u64, String> {
-    match raw {
-        None | Some("") => Ok(default_seconds),
-        Some(s) => {
-            if !s.bytes().all(|b| b.is_ascii_digit()) {
-                return Err("Wake duration must be a nonnegative whole number of seconds.".into());
-            }
-            s.parse::<u64>()
-                .map_err(|_| "Wake duration is out of range.".into())
-        }
-    }
+pub fn parse_wake_seconds(raw: Option<&str>) -> Result<u64, String> {
+    let value = raw.filter(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()));
+    let Some(value) = value else {
+        return Err("Enter a nonnegative whole number of seconds.".into());
+    };
+    value.parse().map_err(|_| "Wake duration is out of range.".into())
 }
 
 pub fn html_escape(s: &str) -> String {

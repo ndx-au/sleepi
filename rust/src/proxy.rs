@@ -367,6 +367,7 @@ fn handle_wake_endpoint<C: FrontDoorController>(
     }
     let body_str = String::from_utf8_lossy(&body);
     let mut seconds_raw: Option<String> = None;
+    let mut duplicate_seconds = false;
     let mut return_raw: Option<String> = None;
     for pair in body_str.split('&') {
         if pair.is_empty() {
@@ -376,22 +377,24 @@ fn handle_wake_endpoint<C: FrontDoorController>(
         let k = url_decode(k);
         let v = url_decode(v);
         if k == "seconds" {
-            seconds_raw = Some(v);
+            duplicate_seconds |= seconds_raw.replace(v).is_some();
         } else if k == "return_to" {
             return_raw = Some(v);
         }
     }
 
     let return_to = sanitize_return_path(return_raw.as_deref());
-    let seconds = match parse_wake_seconds(seconds_raw.as_deref(), snap.min_awake_seconds) {
-        Ok(s) => s,
-        Err(msg) => {
-            send_wake_page(writer, 400, "Bad Request", snap, &return_to, Some(&msg));
-            return;
-        }
-    };
-
-    let _ = controller.begin_wake(seconds, wake_admission);
+    if snap.can_wake && controller.snapshot().wake_admission == wake_admission {
+        let duration = if duplicate_seconds { None } else { seconds_raw.as_deref() };
+        let seconds = match parse_wake_seconds(duration) {
+            Ok(s) => s,
+            Err(msg) => {
+                send_wake_page(writer, 400, "Bad Request", snap, &return_to, Some(&msg));
+                return;
+            }
+        };
+        let _ = controller.begin_wake(seconds, wake_admission);
+    }
     let location = redirect_location(&return_to);
     let resp = format!(
         "HTTP/1.1 303 See Other\r\nLocation: {location}\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
