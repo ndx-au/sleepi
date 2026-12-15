@@ -47,3 +47,7 @@
 ## Reconciliation under ADR 0015
 
 ADR 0015 superseded the decision about starting Rust implementation. For B02, [#103](https://github.com/ndx-au/sleepi/issues/103) files the sanitized findings from [#102](https://github.com/ndx-au/sleepi/issues/102) on [#86](https://github.com/ndx-au/sleepi/issues/86) and [#87](https://github.com/ndx-au/sleepi/issues/87) before those issues close, while retaining the P16 beta gaps. The subsequent cutover decision remains with #86.
+
+## Local producer integration regression (verified fixed)
+
+- [x] **F01** · [P18-S02 #101](https://github.com/ndx-au/sleepi/issues/101). The P18 command failed to read the flat resource summary produced by the normal P15 program. The first adapter repair accepted malformed numbers in that summary. The verified repair reads a genuine P15 report, preserves separate timing boundaries and rejects malformed metrics without publishing output. Independent rerun at signed revision `de34084fcaae189c9b468c1576cd2bb88514ea94` passed the normal command, the invalid-data controls and all 12 focused tests. [Independent evidence](https://github.com/ndx-au/sleepi/issues/101#issuecomment-7740923829)
