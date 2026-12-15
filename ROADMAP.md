@@ -421,6 +421,14 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 
 **Exit gates.** Replay deterministic traces against Python twice and compare normalized output. Prove the comparison rejects a changed exit code, dropped body byte, premature stop and duplicate wake. Record cold and warm baselines and fixture provenance.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P19-S01](https://github.com/ndx-au/sleepi/issues/105) | Inventory all public commands, endpoints, configuration versions, hooks, service files, local state, and upgrade behavior at `2bf28fc`, and add the MIT-licensed Rust crate alongside Python using `rustc 1.97.1` / `cargo 1.97.1` | Frozen `2bf28fc` reference; [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85) |
+| [P19-S02](https://github.com/ndx-au/sleepi/issues/106) | Deterministic black-box differential trace harness with double Python replay, normalized comparison, fault-injection rejection proofs (changed exit code, dropped body byte, premature stop, duplicate wake), cold/warm baselines, and fixture provenance | [P19-S01](https://github.com/ndx-au/sleepi/issues/105), [P15-S01](https://github.com/ndx-au/sleepi/issues/81)–[P15-S05](https://github.com/ndx-au/sleepi/issues/85) |
+| [P19-S03](https://github.com/ndx-au/sleepi/issues/107) | Independent phase-exit verification of all integrated P19 gates and known-bad controls | [P19-S01](https://github.com/ndx-au/sleepi/issues/105), [P19-S02](https://github.com/ndx-au/sleepi/issues/106) |
+
 ## P20 · Native policy and lifecycle engine
 
 **M9 entry.** P19. Port configuration, policy, activity signals, scheduling, command adapters, admission, eligibility, persistence and recovery. Isolate time and external effects behind testable interfaces.
