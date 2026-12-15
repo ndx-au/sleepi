@@ -382,6 +382,14 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 
 **Exit gates.** Replay identical local activity with mesh disabled, healthy, stalled, replaying and disconnected. Assert identical wake, sleep and cancellation decisions, no extra starts, no service identifiers on the wire and bounded exporter overhead. Verify recovery on the next valid sample.
 
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P17-S01](https://github.com/ndx-au/sleepi/issues/97) | Pin NDU `1a5dc00` freshness vectors in-repo, preserve monotonic sample age across export retries, and distinguish `absent`, `stale`, `expired` and `empty` service sets | [P13-S04](https://github.com/ndx-au/sleepi/issues/73), [P14-S04](https://github.com/ndx-au/sleepi/issues/79) |
+| [P17-S02](https://github.com/ndx-au/sleepi/issues/98) | Isolate peer churn while local activity, cancellation and idle timers change; 5-state replay (`disabled`, `healthy`, `stalled`, `replaying`, `disconnected`) with identical decisions, zero extra starts, zero wire identifiers, bounded overhead and recovery on next valid sample | [P17-S01](https://github.com/ndx-au/sleepi/issues/97) |
+| [P17-S03](https://github.com/ndx-au/sleepi/issues/99) | Independent phase-exit verification of all integrated P17 gates and known-bad controls | [P17-S01](https://github.com/ndx-au/sleepi/issues/97), [P17-S02](https://github.com/ndx-au/sleepi/issues/98) |
+
 ## P18 · Portable field evidence and runtime decision
 
 **M8 entry.** Use P17 and existing P04, P07 and P10 operator checklists. Keep real service activity opt-in.
