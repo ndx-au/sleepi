@@ -1,54 +1,72 @@
 # Full-Auto Exit Report
 
-- Repository `ndx-au/sleepi` on `main`
-- Started UTC 2026-12-14T22:08:44Z · Finished UTC 2026-12-14T22:42:51Z
-- Start revision `95f15515cc011da5e498a2ca667285f35e30fcbb` · End revision before this report `2c9bc5c05f5d1dbd70cfbf0dc831490b6087038c`
-- Overall outcome `PARTIAL_WITH_BLOCKERS`
-- Phases 9 clean · 0 partial · 3 blocked · 0 unplanned
+- **Repository:** `ndx-au/sleepi` (`main`)
+- **Started UTC:** `2026-12-15T04:00:15Z` · **Finished UTC:** `2026-12-15T04:34:05Z`
+- **Start revision:** `95b6e24af99e06222ba233ea81d3daa9b00593ca` · **End revision (before this report):** `1d6e41b4a08f27bf5aded7cba38328a63d3cc730`
+- **Overall outcome:** `PARTIAL_WITH_BLOCKERS`
+- **Phases:** `12` clean · `2` partial · `3` blocked · `0` unplanned
 
 ## Phase outcome matrix
 
-Counts reflect the complete issue and comment fetch at 2026-12-14T22:42:23Z. Fix counts cover this run. Prior closures retain their existing evidence.
+Counts reflect the complete live GitHub issue fetch at `2026-12-15T04:34:05Z`. Prior `P00`–`P11` and `P13` closures retain their recorded evidence.
 
 | Phase | Milestone | Status | Fix passes used | Slices closed / total | Retained fix ledger | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| P00 | M0 | PHASE_CLEAN | 0 | 4 / 4 | — | Preview review #5 |
-| P01 | M1 | PHASE_CLEAN | 0 | 4 / 4 | — | Proxy review #9 |
-| P02 | M1 | PHASE_CLEAN | 0 | 5 / 5 | — | Idle policy review #14 |
-| P03 | M1 | PHASE_CLEAN | 0 | 4 / 4 | — | Recovery review #18 |
-| P04 | M2 | BLOCKED | 0 | 3 / 8 | — | B01 · household field gates |
-| P05 | M3 | PHASE_CLEAN | 0 | 5 / 5 | — | Operator review #31 |
-| P06 | M4 | PHASE_CLEAN | 0 | 7 / 7 | — | Setup review #38 |
-| P07 | M4 | BLOCKED | 0 | 7 / 11 | phase-fix-P07.md | B02 · Debian evidence retained |
-| P08 | M5 | PHASE_CLEAN | 1 | 4 / 4 | — | [Independent review](https://github.com/ndx-au/sleepi/issues/53) verified duplicate fields defer sleep |
-| P09 | M5 | PHASE_CLEAN | 0 | 4 / 4 | — | [Group review](https://github.com/ndx-au/sleepi/issues/57) repeated after #53 cleared |
-| P10 | M5 | BLOCKED | 1 | 1 / 3 | phase-fix-P10.md | B03 · [fixture review](https://github.com/ndx-au/sleepi/issues/58) rejected nine corrupted reports |
-| P11 | M6 | PHASE_CLEAN | 1 | 5 / 5 | — | [Admission review](https://github.com/ndx-au/sleepi/issues/65) with isolated Resource Cop |
+| `P00` | `M0` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Preview review [#5](https://github.com/ndx-au/sleepi/issues/5) |
+| `P01` | `M1` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Proxy review [#9](https://github.com/ndx-au/sleepi/issues/9) |
+| `P02` | `M1` | `PHASE_CLEAN` | 0 | 5 / 5 | *(deleted)* | Idle policy review [#14](https://github.com/ndx-au/sleepi/issues/14) |
+| `P03` | `M1` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Recovery review [#18](https://github.com/ndx-au/sleepi/issues/18) |
+| `P04` | `M2` | `BLOCKED` | 0 | 3 / 8 | — | `B01` · Frodo Immich live deployment & reboot window |
+| `P05` | `M3` | `PHASE_CLEAN` | 0 | 5 / 5 | *(deleted)* | Operator review [#31](https://github.com/ndx-au/sleepi/issues/31) |
+| `P06` | `M4` | `PHASE_CLEAN` | 0 | 7 / 7 | *(deleted)* | Setup review [#38](https://github.com/ndx-au/sleepi/issues/38) |
+| `P07` | `M4` | `BLOCKED` | 0 | 7 / 11 | [phase-fix-P07.md](phase-fix-P07.md) | `B02` · Live macOS, FreeBSD, WSL 2 hosts |
+| `P08` | `M5` | `PHASE_CLEAN` | 1 | 4 / 4 | *(deleted)* | Queued converter review [#53](https://github.com/ndx-au/sleepi/issues/53) |
+| `P09` | `M5` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Compose group review [#57](https://github.com/ndx-au/sleepi/issues/57) |
+| `P10` | `M5` | `BLOCKED` | 1 | 1 / 3 | [phase-fix-P10.md](phase-fix-P10.md) | `B03` · Operator developer-service approval & trial |
+| `P11` | `M6` | `PHASE_CLEAN` | 1 | 5 / 5 | *(deleted)* | Resource Cop admission review [#65](https://github.com/ndx-au/sleepi/issues/65) |
+| `P12` | `M7` | `PHASE_CLEAN` | 1 | 5 / 5 | *(deleted)* | First-run & init Pass 2 review [#75](https://github.com/ndx-au/sleepi/issues/75); fixed flaky `F01` polling in `tests/test_init_cli.py` |
+| `P13` | `M7` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Passive status & cancellation review [#73](https://github.com/ndx-au/sleepi/issues/73) |
+| `P14` | `M7` | `PHASE_CLEAN` | 0 | 4 / 4 | *(deleted)* | Opt-in mesh aggregate summary Pass 1 review [#79](https://github.com/ndx-au/sleepi/issues/79) |
+| `P15` | `M7` | `PARTIAL` | 0 | 5 / 7 | [phase-fix-P15.md](phase-fix-P15.md) | `B04` · Harness `S01`–`S05` verified (`#81`–`#85`); `S06` (`#86`) & `S07` (`#87`) await field trials & operator decision |
+| `P16` | `M7` | `PARTIAL` | 0 | 5 / 8 | [phase-fix-P16.md](phase-fix-P16.md) | `B05` · Setup, CLI, upgrade, recovery & gap ledger `S01`–`S05` verified (`#89`–`#93`); `S06`–`S08` (`#94`–`#96`) await platform & operator trials |
 
-## Unresolvable blockers and deferred items
+## Unresolvable blockers & deferred items
 
-- **B01 · External qualification** covers P04-S04 through S08, [#22](https://github.com/ndx-au/sleepi/issues/22) through [#26](https://github.com/ndx-au/sleepi/issues/26). Prior household observation saw an upload with queue activity. It did not isolate queue-only behavior or establish a safe long-idle stop. Preserve the stop on the interrupted resource run. Any further load test needs a separate safety review and operator authorization. Schedule supervised service access, verify listeners, state and direct-route rollback, then witness unattended sync, background work, wake and approved physical reboot policies. Complete matched evidence and an independent keep, tune or revert decision. Developer fixtures cannot qualify Immich.
-- **B02 · Environment** covers P07-S08 through S11, [#46](https://github.com/ndx-au/sleepi/issues/46) through [#49](https://github.com/ndx-au/sleepi/issues/49). The Linux checks and earlier disposable guest restart remain available. Run the installed gates and supervisor handoff on live macOS, FreeBSD and WSL 2 hosts, then repeat the independent exit review.
-- **B03 · Operator approval and field evidence** covers P10-S02 and S03, [#59](https://github.com/ndx-au/sleepi/issues/59) and [#60](https://github.com/ndx-au/sleepi/issues/60). The [measurement harness](docs/trials/p10/README.md) checked four conversions and two cold starts. These short synthetic windows demonstrate the method only. No live route, service or resource target was approved. The operator must agree on the workload, minimum memory gain, maximum p95 wake time, cycles and rollback triggers before any live comparison. Require zero interrupted jobs and include proxy overhead, CPU, disk reads and sampled peak wake memory.
+- **B01 (`External qualification`):** `P04` · Slices/Issues: `P04-S04`–`P04-S08` ([#22](https://github.com/ndx-au/sleepi/issues/22)–[#26](https://github.com/ndx-au/sleepi/issues/26)).
+  - **Details:** Live Frodo deployment, booked physical reboot window for all three Immich boot policies, unattended mobile-client check, and operator keep/tune/revert decision require operator host access.
+  - **Work completed around it (initiative):** `P05`–`P06`, `P08`–`P09`, `P11`–`P14`, and `P15-S01`–`S05` / `P16-S01`–`S05` were completed and verified independently.
+  - **Action required to unblock:** Schedule operator Frodo window, verify direct-access rollback, run `#22`–`#25`, and run independent `P04-S08` (`#26`) review.
 
-## Retained phase ledgers
+- **B02 (`Environment/Hardware`):** `P07` · Slices/Issues: `P07-S08`–`P07-S11` ([#46](https://github.com/ndx-au/sleepi/issues/46)–[#49](https://github.com/ndx-au/sleepi/issues/49)).
+  - **Details:** Live macOS, FreeBSD, and WSL 2 hosts are unavailable in this Linux build environment (`phase-fix-P07.md` `F01`–`F03`).
+  - **Work completed around it (initiative):** Linux/Debian slices (`P07-S01`–`S07`), `P12`–`P14`, and `P16-S01`–`S05` are complete.
+  - **Action required to unblock:** Run user installer, bundled test service, system-scope handoff, and restart boundaries on live macOS (`#46`), FreeBSD (`#47`), and WSL 2 (`#48`), then clear `#49`.
 
-- [P07](phase-fix-P07.md) retains F01–F03 for platform access.
-- [P10](phase-fix-P10.md) retains F02–F03 for the approved trial and decision. F01 is verified fixed.
+- **B03 (`External qualification`):** `P10` · Slices/Issues: `P10-S02`–`P10-S03` ([#59](https://github.com/ndx-au/sleepi/issues/59)–[#60](https://github.com/ndx-au/sleepi/issues/60), [#66](https://github.com/ndx-au/sleepi/issues/66)).
+  - **Details:** Requires operator service selection, threshold/rollback agreement, and live matched trial (`phase-fix-P10.md` `F02`–`F03`).
+  - **Work completed around it (initiative):** `P10-S01` (`#58`) measurement harness and `P15-S01`–`S05` baseline suite are complete.
+  - **Action required to unblock:** Complete `#66` checklist, run approved service trial (`#59`), and record independent `keep/tune/revert` review (`#60`).
+
+- **B04 (`Upstream/Dependency` & `External qualification`):** `P15` · Slices/Issues: `P15-S06`–`P15-S07` ([#86](https://github.com/ndx-au/sleepi/issues/86)–[#87](https://github.com/ndx-au/sleepi/issues/87)).
+  - **Details:** Zero local defects in `P15-S01`–`P15-S05` (`#81`–`#85`, all closed with `tests/p15_baseline.py` and `tests/test_p15_baseline.py` passing including 18 known-bad controls). `P15-S06` (`#86`) requires `#25` (`P04-S07`), `#60` (`P10-S03`), and operator review to decide Python continuation vs bounded Rust prototype.
+  - **Work completed around it (initiative):** Built and independently verified the full `p15-baseline-v1` harness, streaming/concurrency benchmarks, wake-to-readiness split timing, cold install-burden measurements, and failure pack.
+  - **Action required to unblock:** Resolve `B01` (`#25`) and `B03` (`#60`), record operator Python-vs-Rust decision (`#86`), and run final `ndx-verify-phase P15` (`#87`).
+
+- **B05 (`External qualification` & `Environment/Hardware`):** `P16` · Slices/Issues: `P16-S06`–`P16-S08` ([#94](https://github.com/ndx-au/sleepi/issues/94)–[#96](https://github.com/ndx-au/sleepi/issues/96)).
+  - **Details:** Zero local defects in `P16-S01`–`P16-S05` (`#89`–`#93`, all closed with reconciled CLI/README, upgrade/rollback hash verification, direct-access recovery, and `docs/public-beta-gap-ledger.md`). `P16-S06` (`#94`) awaits `B02` (`#46`–`#48`), and `P16-S07` (`#95`) awaits `B01` (`#22`–`#26`) and `B03` (`#59`–`#60`). Note: Neon owns the GitHub wiki body; `tests/test_init_cli.py:24` contains a pre-publication `/home/bilbo/code/ndu/...` fallback path noted in the gap ledger.
+  - **Work completed around it (initiative):** Completed all local public-beta reconciliation, upgrade/rollback rehearsals, direct-access recovery, and gap publication.
+  - **Action required to unblock:** Resolve `B01`–`B03`, coordinate Neon wiki verification, clean up the lab path in `tests/test_init_cli.py`, and run final `ndx-verify-phase P16` (`#96`).
+
+## Retained `phase-fix-Pxx.md` files
+
+- [phase-fix-P07.md](phase-fix-P07.md) (`F01`–`F03`: live macOS, FreeBSD, WSL 2 hosts)
+- [phase-fix-P10.md](phase-fix-P10.md) (`F02`–`F03`: approved developer service trial & decision)
+- [phase-fix-P15.md](phase-fix-P15.md) (`B01`–`B02`: `P15-S06` `#86` & `P15-S07` `#87` external field-trial/operator decision)
+- [phase-fix-P16.md](phase-fix-P16.md) (`B01`–`B03`: `P16-S06` `#94`, `P16-S07` `#95`, `P16-S08` `#96` platform & operator trials)
 
 ## Recommended resume order
 
-1. For #59, choose a noncritical, manually accessed document converter with a durable observable queue, an atomic intake and drain guard, reproducible output and no shared dependency under Sleepi control. Start with a standalone service and admission disabled. Save routes, service state, restart policies and backups. Exclude direct writers and incompatible unattended callers. Run the [setup checks](docs/setup.md) during real work with teardown disabled. A failed, ambiguous or stale observation must defer shutdown.
-2. Rehearse rollback privately. Obtain explicit approval before deployment or routing changes. Run the agreed matched windows and a wake during a build. On any lost job, uncertain activity, failed wake or breached safety limit, suspend teardown, recover accepted jobs, restore the original route, state and policies and check unrelated services. Rehearse restoration even on success. Publish sanitized results for #60.
-3. Schedule B01 and B02 independently as access becomes available. Keep Resource Cop optional. The [v1 contract](docs/decisions/0011-startup-capacity.md) requires a compatible private local socket, valid workload and storage estimates and positive absence detection. The isolated pairing used synthetic telemetry with the governor disabled. Live resource-pressure policy and production deployment remain unqualified.
-
-## Integrated checks
-
-At `2c9bc5c`, Linux and Python 3.12.13, the installed package ran under an ordinary user on isolated loopback. The test environment supplied Debian venv support from disposable storage, a local Chromium executable, PTY transport and an isolated Resource Cop daemon built from `7178abc`. The provider ran with synthetic process data and its governor disabled.
-
-- `python -m unittest discover -v` ran 158 tests in 382.561 seconds. There were 154 passes, three browser errors and one opt-in Compose skip. The temporary installer mount hid system fonts. Chromium logs included fatal font manager errors.
-- With read-only font and fontconfig access restored, `python -m unittest -v tests.test_wake_cli tests.test_proxy_cli tests.test_duration_cli -k browser` passed 4/4 in 16.484 seconds. A separate ordinary-user run also passed 4/4.
-- `SLEEPI_COMPOSE_TRIAL=1 python -m unittest -v tests.test_compose` passed 4/4 in 92.832 seconds on a unique, disposable five-container project. Boot identities and interrupted states were simulated. No live host reboot occurred.
-- `python -m unittest tests.test_state` passed 8/8 as the ordinary user and 8/8 as namespace root after correcting a pre-existing mock call in [#15](https://github.com/ndx-au/sleepi/issues/15#issuecomment-7716197484). The installer correctly refused namespace root and passed as an ordinary user.
-
-All discovered cases passed across these runs. No single all-green discovery run is claimed.
+1. **Operator Frodo & Developer-Service Trials (`B01`, `B03`):** Execute `#22`–`#26` (`P04`) and `#59`–`#60`/`#66` (`P10`) to collect live field-trial evidence.
+2. **Platform Qualification (`B02`):** Execute `#46`–`#49` (`P07`) on live macOS, FreeBSD, and WSL 2 hosts.
+3. **Python-vs-Rust Decision (`B04`):** Once `#25` and `#60` close, record the operator decision on `#86` and clear `P15-S07` (`#87`).
+4. **Public Beta Gate (`B05`):** Fold `#46`–`#48`, `#22`–`#26`, `#59`–`#60`, and Neon's wiki check into `#94`–`#95`, remove the `/home/bilbo/code/ndu/...` fallback in `tests/test_init_cli.py`, and run `ndx-verify-phase P16` (`#96`).

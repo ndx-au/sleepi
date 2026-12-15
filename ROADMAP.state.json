@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-15T04:26:54Z",
-  "roadmapSha256": "5a42c14c82c97b2efc40d867cbf49ac3b62fce7001e9c1d71f540ade9157d19f",
+  "reconciledAt": "2026-12-15T04:33:59Z",
+  "roadmapSha256": "157e231eccefc41f62977bd80954711058bd790fc651d584c980007f1637ffd5",
   "phases": {
     "P00": {
       "complete": true,
@@ -296,7 +296,7 @@
     },
     "P04": {
       "complete": false,
-      "status": "in_progress",
+      "status": "blocked",
       "requiredSlices": [
         {
           "id": "P04-S01",
@@ -620,7 +620,7 @@
     },
     "P07": {
       "complete": false,
-      "status": "in_progress",
+      "status": "blocked",
       "requiredSlices": [
         {
           "id": "P07-S01",
@@ -934,7 +934,7 @@
     },
     "P10": {
       "complete": false,
-      "status": "in_progress",
+      "status": "blocked",
       "requiredSlices": [
         {
           "id": "P10-S01",
@@ -1297,7 +1297,7 @@
     },
     "P15": {
       "complete": false,
-      "status": "in_progress",
+      "status": "partial",
       "requiredSlices": [
         {
           "id": "P15-S01",
@@ -1393,7 +1393,7 @@
           "url": "https://github.com/ndx-au/sleepi/issues/87",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T04:26:32Z",
+          "updatedAt": "2026-12-15T04:31:53Z",
           "evidence": [],
           "blockingEvidence": [],
           "phaseExitReview": true,
@@ -1403,7 +1403,7 @@
     },
     "P16": {
       "complete": false,
-      "status": "in_progress",
+      "status": "partial",
       "requiredSlices": [
         {
           "id": "P16-S01",
@@ -1518,7 +1518,7 @@
           "url": "https://github.com/ndx-au/sleepi/issues/96",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T04:26:29Z",
+          "updatedAt": "2026-12-15T04:33:03Z",
           "evidence": [],
           "blockingEvidence": [
             "https://github.com/ndx-au/sleepi/issues/94",
