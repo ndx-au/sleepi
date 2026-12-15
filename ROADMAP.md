@@ -355,7 +355,7 @@ NDU owns release assembly, shared assets and meshd. Start with ndx-au/ndu revisi
 
 **Outcome.** Reconcile standalone, user and system setup, boot policy, service manager behavior and actual CLI and wiki examples.
 
-**Exit gates.** Test upgrade and rollback with existing state, direct access recovery, platform matrix and independent review. Publish explicit gaps. Never treat lab fixtures as completed operator trials.
+**Exit gates.** Test upgrade and rollback with existing state, direct access recovery, platform matrix and independent review. Publish explicit gaps ([public-beta gap ledger](docs/public-beta-gap-ledger.md)). Never treat lab fixtures as completed operator trials.
 
 ### Workslice mappings
 

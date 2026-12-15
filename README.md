@@ -67,7 +67,7 @@ Visitors use the same URL whether the service is awake or asleep. While awake, S
 
 ## Choose a first service
 
-Start with a noncritical tool used interactively, such as a document converter with a visible queue. Follow the [setup assessment](docs/setup.md#verify-before-automatic-sleep) with teardown disabled. Check during an upload, after the client disconnects, while the worker runs and during a download. A quiet HTTP connection tells you nothing about queued work. Keep automatic sleep off if accepted jobs can arrive during teardown or an unattended caller cannot wait for a manual wake.
+Start with a noncritical tool used interactively, such as a document converter with a visible queue. Follow the [setup assessment](docs/setup.md#check-eligibility-before-enabling-sleep) with teardown disabled. Check during an upload, after the client disconnects, while the worker runs and during a download. A quiet HTTP connection tells you nothing about queued work. Keep automatic sleep off if accepted jobs can arrive during teardown or an unattended caller cannot wait for a manual wake.
 
 - For a [Compose group](share/user-kit/COMPOSE.md), use the installed `~/.sleepi/COMPOSE.md` with the local interpreter path. Leave shared dependencies running.
 - For several heavy applications, [optional startup admission](docs/configuration.md#optional-startup-capacity) on Linux can coordinate wakes with a compatible [Resource Cop v1 provider](docs/decisions/0011-startup-capacity.md). Admission is off by default. When enabled, an unavailable provider blocks startup. Resource pressure never authorizes shutdown.
@@ -89,12 +89,14 @@ Run operator commands as the daemon user with the same configuration. Replace `S
 
 | Command | Behavior |
 | --- | --- |
+| `sleepi init [--guide]` | Create the validated loopback example under `~/.sleepi/` without overwriting edits, or print configuration/recovery guidance and the [wiki pointer](https://github.com/ndx-au/sleepi/wiki) (owned by Neon). |
 | `sleepi status` | Read versioned daemon snapshots as JSON, including pending wait identity and cancellation eligibility. Safe for passive monitoring. No application or provider probes. |
+| `sleepi summary` | Export the versioned NDU mesh aggregate summary JSON (`providers.sleepi`) from local operator snapshots. |
 | `sleepi --check` | Preview shutdown decisions. Uses fresh daemon observations when available and can run read-only activity probes otherwise. |
 | `sleepi wake SERVICE` | Request startup. Repeated requests during startup join the same attempt. Check status for readiness. |
 | `sleepi cancel SERVICE` | Cancel a matching eligible capacity wait after revalidating identity and generation. A service that has started is left running. |
 | `sleepi tui` | Open the interactive terminal overview. |
-| `sleepi dashboard` | Serve the browser overview on loopback by default. |
+| `sleepi dashboard` | Serve the browser overview on loopback by default (`--listen HOST:PORT` to override). |
 
 ### SSH and browser access
 

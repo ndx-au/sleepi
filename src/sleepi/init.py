@@ -313,7 +313,7 @@ def _publish(path: Path, text: str, mode: int) -> str:
 def usage_hint() -> str:
     return (
         "usage: sleepi [init [--guide] | --check | tui | dashboard | wake ID | "
-        f"cancel ID | status]\n"
+        f"cancel ID | status | summary]\n"
         f"example: sleepi init\n"
         f"wiki: {WIKI_URL}"
     )
