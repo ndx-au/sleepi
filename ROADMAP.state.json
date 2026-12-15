@@ -1705,8 +1705,8 @@
       ]
     },
     "P20": {
-      "complete": false,
-      "status": "in_progress",
+      "complete": true,
+      "status": "complete",
       "requiredSlices": [
         {
           "id": "P20-S01",
@@ -1768,15 +1768,16 @@
           "id": "P20-S05",
           "number": 112,
           "url": "https://github.com/ndx-au/sleepi/issues/112",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T10:34:26Z",
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T10:37:06Z",
           "evidence": [
-            "https://github.com/ndx-au/sleepi/issues/112#issuecomment-7731879651"
+            "https://github.com/ndx-au/sleepi/issues/112#issuecomment-7731879651",
+            "https://github.com/ndx-au/sleepi/issues/112#issuecomment-7731957837"
           ],
           "blockingEvidence": [],
           "phaseExitReview": true,
-          "phaseExitPassed": false
+          "phaseExitPassed": true
         }
       ]
     },
@@ -1797,5 +1798,5 @@
       ]
     }
   },
-  "reconciledAtUtc": "2026-12-15T10:34:56Z"
+  "reconciledAtUtc": "2026-12-15T10:37:18Z"
 }
