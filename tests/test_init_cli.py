@@ -330,12 +330,15 @@ class InitCLI(unittest.TestCase):
                         f"http://127.0.0.1:{front_port}/", timeout=0.5
                     ) as response:
                         asleep_body = response.read().decode("utf-8", "replace")
-                        break
+                        if "asleep" in asleep_body.lower():
+                            break
                 except urllib.error.HTTPError as exc:
                     asleep_body = exc.read().decode("utf-8", "replace")
-                    break
+                    if "asleep" in asleep_body.lower():
+                        break
                 except (urllib.error.URLError, TimeoutError, ConnectionError):
-                    time.sleep(0.05)
+                    pass
+                time.sleep(0.05)
             self.assertIsNotNone(
                 asleep_body, log.read_text(encoding="utf-8", errors="replace")
             )
