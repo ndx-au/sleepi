@@ -17,7 +17,9 @@ from time import monotonic_ns
 from typing import Awaitable, Callable
 
 from .mesh_summary import (
+    MAX_FRAME_BYTES,
     MeshSummaryError,
+    encode_frame,
     export_document,
     freshness,
     redact_provider,
@@ -87,8 +89,14 @@ async def serve_mesh_summary(snapshot: MeshSnapshot, *, enabled: bool):
                 else:
                     rows = await snapshot()
                     document = export_document(rows, now_ns=monotonic_ns())
+                    encode_frame(document)
                     response = {"ok": True, "document": document}
-                writer.write(json.dumps(response).encode() + b"\n")
+                payload = json.dumps(response).encode("utf-8") + b"\n"
+                if len(payload) > MAX_FRAME_BYTES:
+                    raise MeshSummaryError(
+                        f"mesh response exceeds {MAX_FRAME_BYTES} byte ceiling"
+                    )
+                writer.write(payload)
                 await writer.drain()
         except (OSError, ValueError, RecursionError, TimeoutError, MeshSummaryError):
             pass
@@ -134,7 +142,14 @@ def apply_peer_frame(document: dict | None, peer: dict | None) -> dict | None:
         return document
     if reject_control(peer) is not None:
         return document
-    if peer.get("status") in {"failed", "stalled", "malformed"}:
+    if peer.get("status") in {
+        "failed",
+        "stalled",
+        "malformed",
+        "replaying",
+        "disconnected",
+        "reconnecting",
+    }:
         return document
     provider = peer.get("providers", {}).get("sleepi") if isinstance(
         peer.get("providers"), dict

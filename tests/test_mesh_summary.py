@@ -65,7 +65,7 @@ def _listening_tcp_ports() -> set[int]:
 
 class MeshSummaryUnit(unittest.TestCase):
     def test_pin_and_provider_shape_match_ndu_fixture(self):
-        self.assertEqual(NDU_PROTOCOL_PIN, "09d0941")
+        self.assertEqual(NDU_PROTOCOL_PIN, "1a5dc00")
         pinned = json.loads((FIXTURES / "pinned-ndu-summary.json").read_text())
         self.assertEqual(pinned["version"], MESH_SUMMARY_VERSION)
         sleepi = pinned["providers"]["sleepi"]

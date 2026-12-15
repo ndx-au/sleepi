@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "providers": {
+    "sleepi": {
+      "age_ms": 60001,
+      "awake": 1,
+      "asleep": 1
+    }
+  }
+}

@@ -1,6 +1,7 @@
 {
   "schema": "sleepi.mesh-summary.v1",
-  "ndu_protocol_pin": "09d0941",
+  "ndu_protocol_pin": "1a5dc00",
+  "ndu_protocol_revision": "1a5dc004c8489c1bc5ef3d9abee3db11901bd6a9",
   "ndu_paths": [
     "protocol/README.md",
     "protocol/examples/summary.json"
@@ -8,8 +9,10 @@
   "fixtures": [
     "pinned-ndu-summary.json",
     "live-mixed.json",
+    "empty-services.json",
     "absent-provider.json",
     "stale-provider.json",
+    "expired-provider.json",
     "privacy-forbidden.json"
   ]
 }
