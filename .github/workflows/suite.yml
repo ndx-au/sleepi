@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -24,5 +24,7 @@ jobs:
           python -m pip wheel --no-deps . -w dist
           python -m pip install dist/*.whl
           (cd "$RUNNER_TEMP" && sleepi --help)
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-venv
       - if: runner.os == 'Linux'
         run: python -m unittest discover
