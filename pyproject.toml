@@ -19,6 +19,16 @@ sleepi = "sleepi.cli:main"
     "docs/decisions/0011-startup-capacity.md",
     "docs/decisions/0012-local-status-and-cancel.md",
     "docs/decisions/0013-first-run-init-without-workload.md",
+    "docs/decisions/0014-mesh-aggregate-summary.md",
+]
+"share/sleepi/mesh/summary-v1" = [
+    "docs/mesh/summary-v1/README.md",
+    "docs/mesh/summary-v1/manifest.json",
+    "docs/mesh/summary-v1/pinned-ndu-summary.json",
+    "docs/mesh/summary-v1/live-mixed.json",
+    "docs/mesh/summary-v1/absent-provider.json",
+    "docs/mesh/summary-v1/stale-provider.json",
+    "docs/mesh/summary-v1/privacy-forbidden.json",
 ]
 "share/sleepi" = [
     "docs/startup-v1.json",

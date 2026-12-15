@@ -13,7 +13,8 @@ from aiohttp.web_urldispatcher import _default_expect_handler
 
 from .config import ServiceConfig
 from .lifecycle import ServiceLifecycle
-from .operator import serve_operator
+from .mesh_share import serve_mesh_summary
+from .operator import _snapshot, serve_operator
 from .policy import ShutdownObservations
 from .proxy import HttpProxy, UpstreamUnreachable, websocket_handshake
 from .state import StateStore, read_boot_id
@@ -105,7 +106,12 @@ class FrontDoor:
         return self.lifecycle.current_poll(self.proxy.veto_revision)
 
 
-async def run_daemon(services: tuple[ServiceConfig, ...], state_dir: Path) -> None:
+async def run_daemon(
+    services: tuple[ServiceConfig, ...],
+    state_dir: Path,
+    *,
+    mesh_share: bool = False,
+) -> None:
     async with AsyncExitStack() as stack:
         store = stack.enter_context(StateStore.open(state_dir))
         try:
@@ -152,6 +158,15 @@ async def run_daemon(services: tuple[ServiceConfig, ...], state_dir: Path) -> No
             await stack.enter_async_context(
                 serve_operator(front_door.lifecycle, front_door.current_poll)
             )
+
+        async def mesh_rows() -> list[dict]:
+            return [
+                _snapshot(door.lifecycle, door.current_poll) for door in front_doors
+            ]
+
+        await stack.enter_async_context(
+            serve_mesh_summary(mesh_rows, enabled=mesh_share)
+        )
 
         async def close_lifecycles() -> None:
             await asyncio.gather(*(door.lifecycle.close() for door in front_doors))

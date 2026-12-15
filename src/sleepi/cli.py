@@ -7,9 +7,10 @@ import logging
 import sys
 from pathlib import Path
 
-from .config import ConfigError, ServiceConfig, load_config
+from .config import ConfigError, ServiceConfig, load_config, load_mesh_share
 from .daemon import run_daemon
 from .init import WIKI_URL, classify_config, run_init, usage_hint
+from .mesh_summary import export_document
 from .policy import ShutdownObservations, decide_shutdown
 from .probe import ProbeError, observe_idle
 from .status import read_status
@@ -53,8 +54,11 @@ def main() -> int:
     parser.add_argument(
         "view",
         nargs="?",
-        choices=("tui", "dashboard", "wake", "cancel", "status"),
-        help="open an overview, request startup, cancel a capacity wait or show status",
+        choices=("tui", "dashboard", "wake", "cancel", "status", "summary"),
+        help=(
+            "open an overview, request startup, cancel a capacity wait, "
+            "show status or export the mesh aggregate summary"
+        ),
     )
     parser.add_argument("service", nargs="?", help="service ID for wake or cancel")
     parser.add_argument(
@@ -91,11 +95,15 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        if args.view in ("wake", "cancel", "status"):
+        if args.view in ("wake", "cancel", "status", "summary"):
             from .operator import operator_cancel, operator_snapshot, operator_wake
 
             if args.view == "status":
                 print(json.dumps(asyncio.run(operator_snapshot(services))))
+                return 0
+            if args.view == "summary":
+                rows = asyncio.run(operator_snapshot(services))
+                print(json.dumps(export_document(rows)))
                 return 0
             service = next((s for s in services if s.id == args.service), None)
             if service is None:
@@ -116,7 +124,9 @@ def main() -> int:
             asyncio.run(run_dashboard(services, listen))
             return 0
         state_dir = args.state_dir or config_path.with_name(config_path.name + ".state")
-        asyncio.run(run_daemon(services, state_dir))
+        asyncio.run(
+            run_daemon(services, state_dir, mesh_share=load_mesh_share(config_path))
+        )
     except (OSError, ValueError) as exc:
         print(f"sleepi: {args.view or 'daemon'} error: {exc}", file=sys.stderr)
         return 1

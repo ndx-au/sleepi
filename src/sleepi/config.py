@@ -58,7 +58,8 @@ class ServiceConfig:
 def load_config(path: Path) -> tuple[ServiceConfig, ...]:
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
-        root = _object(document, "config", {"services"})
+        root = _object(document, "config", {"services", "mesh"})
+        _validate_mesh(root.get("mesh"))
         entries = root.get("services")
         if not isinstance(entries, list) or not entries:
             raise ConfigError("services must be a nonempty array")
@@ -74,6 +75,33 @@ def load_config(path: Path) -> tuple[ServiceConfig, ...]:
         return tuple(services)
     except (OSError, ValueError, RecursionError) as exc:
         raise ConfigError(f"{str(path)!r}: {exc}") from exc
+
+
+def load_mesh_share(path: Path) -> bool:
+    """Return True only when config explicitly sets mesh.share to true."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(document, dict):
+        return False
+    mesh = document.get("mesh")
+    if mesh is None:
+        return False
+    try:
+        _validate_mesh(mesh)
+    except ConfigError:
+        return False
+    return isinstance(mesh, dict) and mesh.get("share") is True
+
+
+def _validate_mesh(mesh) -> None:
+    if mesh is None:
+        return
+    settings = _object(mesh, "mesh", {"share"})
+    share = settings.get("share", False)
+    if type(share) is not bool:
+        raise ConfigError("mesh.share must be a boolean")
 
 
 def _object(value, label, fields):

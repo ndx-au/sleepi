@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "providers": {
+    "sleepi": {
+      "age_ms": 50,
+      "awake": 1,
+      "asleep": 0,
+      "id": "secret-svc",
+      "url": "http://127.0.0.1:9"
+    }
+  }
+}
