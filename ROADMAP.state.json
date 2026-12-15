@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-15T03:25:04Z",
+  "reconciledAt": "2026-12-15T03:33:07Z",
   "roadmapSha256": "3b6847222839410616c61d0ebf48cbc5feb26e2ee65533f393e6237d3b6fcea2",
   "phases": {
     "P00": {
@@ -1091,10 +1091,13 @@
           "id": "P12-S01",
           "number": 67,
           "url": "https://github.com/ndx-au/sleepi/issues/67",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T03:14:18Z",
-          "evidence": [],
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T03:32:42Z",
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/67#issuecomment-7722401967",
+            "https://github.com/ndx-au/sleepi/issues/67#issuecomment-7722404200"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false
@@ -1103,10 +1106,13 @@
           "id": "P12-S02",
           "number": 69,
           "url": "https://github.com/ndx-au/sleepi/issues/69",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T03:14:20Z",
-          "evidence": [],
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T03:32:45Z",
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/69#issuecomment-7722402388",
+            "https://github.com/ndx-au/sleepi/issues/69#issuecomment-7722404997"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false
@@ -1115,10 +1121,13 @@
           "id": "P12-S03",
           "number": 70,
           "url": "https://github.com/ndx-au/sleepi/issues/70",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T03:14:22Z",
-          "evidence": [],
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T03:32:47Z",
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/70#issuecomment-7722402754",
+            "https://github.com/ndx-au/sleepi/issues/70#issuecomment-7722405705"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false
@@ -1127,10 +1136,13 @@
           "id": "P12-S04",
           "number": 74,
           "url": "https://github.com/ndx-au/sleepi/issues/74",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T03:14:24Z",
-          "evidence": [],
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-15T03:32:50Z",
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/74#issuecomment-7722403266",
+            "https://github.com/ndx-au/sleepi/issues/74#issuecomment-7722406535"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false
@@ -1141,8 +1153,10 @@
           "url": "https://github.com/ndx-au/sleepi/issues/75",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T03:14:26Z",
-          "evidence": [],
+          "updatedAt": "2026-12-15T03:32:40Z",
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/75#issuecomment-7722403737"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": true,
           "phaseExitPassed": false
@@ -1215,18 +1229,18 @@
       ]
     },
     "P14": {
-      "complete": false,
-      "status": "unplanned",
+      "complete": true,
+      "status": "complete",
       "requiredSlices": []
     },
     "P15": {
-      "complete": false,
-      "status": "unplanned",
+      "complete": true,
+      "status": "complete",
       "requiredSlices": []
     },
     "P16": {
-      "complete": false,
-      "status": "unplanned",
+      "complete": true,
+      "status": "complete",
       "requiredSlices": []
     }
   }
