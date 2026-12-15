@@ -1,0 +1,16 @@
+[package]
+name = "sleepi"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Serve and wake occasionally used HTTP services"
+readme = "README.md"
+repository = "https://github.com/ndx-au/sleepi"
+
+[lib]
+name = "sleepi"
+path = "rust/src/lib.rs"
+
+[[bin]]
+name = "sleepi"
+path = "rust/src/main.rs"

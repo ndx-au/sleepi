@@ -1,0 +1,34 @@
+{
+  "schema": "p19-baseline-v1",
+  "provenance": {
+    "frozen_python_sha": "2bf28fc48f71b5cfa0965cb054026de6e953d613",
+    "repo_head_sha": "530a6ef042789c127d994a3d767c71159b362803",
+    "python_version": "3.12.13",
+    "os_platform": "Linux 6.12.121+deb13-amd64 (x86_64)",
+    "workload": {
+      "service_id": "diffsvc",
+      "stream_bytes": 131072,
+      "stream_sha256": "feb1e4409d009e0ec502eaabe321f86b5197a881e9b765252ec8a75d6957596d",
+      "min_awake_seconds": 60
+    }
+  },
+  "normalization_rules": {
+    "temp_root": "Replace disposable temp directory path with <ROOT>.",
+    "ephemeral_port": "Replace ephemeral loopback ports in URLs/listen strings with <PORT>.",
+    "boot_id": "Replace host boot UUID in saved state with <BOOT_ID>.",
+    "daemon_instance": "Replace per-launch daemon UUID with <DAEMON_INSTANCE>.",
+    "timestamps_ns": "Replace monotonic nanosecond fields (ready_ns, observed_ns, decision_expires_ns) with <NS>."
+  },
+  "double_replay_equal": true,
+  "cold_baseline": {
+    "cold_startup_ms": 337.689,
+    "wake_to_ready_ms": 85.632,
+    "daemon_rss_bytes": 40452096
+  },
+  "warm_baseline": {
+    "warm_request_ms": 3.318,
+    "stream_byte_length": 131072,
+    "stream_sha256": "feb1e4409d009e0ec502eaabe321f86b5197a881e9b765252ec8a75d6957596d",
+    "daemon_rss_bytes": 40505344
+  }
+}
