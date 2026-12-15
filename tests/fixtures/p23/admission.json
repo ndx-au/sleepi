@@ -1,0 +1,143 @@
+{
+  "tested_revision": "1bb27dab46a8816387af74fecaea8f212f6b5a8b",
+  "runtimes": {
+    "python": {
+      "missing": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": null
+      },
+      "denied": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": null,
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "invalid-confirmation": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": "starting",
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "granted": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready",
+        "transition": null,
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "start-failure": {
+        "http": 503,
+        "starts": 1,
+        "stable": "asleep",
+        "transition": "starting",
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "bypass-control": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready",
+        "transition": null,
+        "rejected": "startup occurred or durable asleep state changed without admission"
+      }
+    },
+    "rust": {
+      "missing": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": null
+      },
+      "denied": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": null,
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "invalid-confirmation": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep",
+        "transition": null,
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "granted": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready",
+        "transition": null,
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "start-failure": {
+        "http": 503,
+        "starts": 1,
+        "stable": "asleep",
+        "transition": "starting",
+        "provider_ops": [
+          "begin",
+          "acquire",
+          "acquire",
+          "release"
+        ],
+        "released": true
+      },
+      "bypass-control": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready",
+        "transition": null,
+        "rejected": "startup occurred or durable asleep state changed without admission"
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "tested_revision": "1bb27dab46a8816387af74fecaea8f212f6b5a8b",
+  "runtimes": {
+    "python": {
+      "hold": {
+        "saved_seconds": 14,
+        "remaining_after_restart": 13,
+        "starts": 1
+      },
+      "lost-hold-control": {
+        "rejected": "recovery changed the saved wake hold",
+        "starts": 1
+      },
+      "ready": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready"
+      },
+      "asleep": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep"
+      },
+      "bypassed-restore-control": {
+        "rejected": "restore did not return HTTP 200 and start the prior ready service once",
+        "http": 503,
+        "starts": 0
+      },
+      "unknown": {
+        "http": 503,
+        "starts": 0,
+        "record_untouched": true
+      },
+      "invalid": {
+        "http": 503,
+        "starts": 0,
+        "record_untouched": true
+      }
+    },
+    "rust": {
+      "hold": {
+        "saved_seconds": 14,
+        "remaining_after_restart": 14,
+        "starts": 1
+      },
+      "lost-hold-control": {
+        "rejected": "recovery changed the saved wake hold",
+        "starts": 1
+      },
+      "ready": {
+        "http": 200,
+        "starts": 1,
+        "stable": "ready"
+      },
+      "asleep": {
+        "http": 503,
+        "starts": 0,
+        "stable": "asleep"
+      },
+      "bypassed-restore-control": {
+        "rejected": "restore did not return HTTP 200 and start the prior ready service once",
+        "http": 503,
+        "starts": 0
+      },
+      "unknown": {
+        "http": 503,
+        "starts": 0,
+        "record_untouched": true
+      },
+      "invalid": {
+        "http": 503,
+        "starts": 0,
+        "record_untouched": true
+      }
+    }
+  }
+}

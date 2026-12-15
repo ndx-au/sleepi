@@ -1,0 +1,436 @@
+{
+  "schema_version": "p22-linux-comparison-v2",
+  "tested_revision": "1bb27dab46a8816387af74fecaea8f212f6b5a8b",
+  "python_reference_sha": "2bf28fc48f71b5cfa0965cb054026de6e953d613",
+  "environment": {
+    "os": "Linux",
+    "kernel": "6.12.121+deb13-amd64",
+    "arch": "x86_64",
+    "python_version": "3.12.13"
+  },
+  "runtimes": {
+    "python": {
+      "runtime": "python",
+      "idle_cpu_percent": 0.0,
+      "idle_rss_bytes": 39940096,
+      "idle_pss_bytes": 30565376,
+      "cli_check_latency_ms": 624.916,
+      "daemon_startup_ms": 587.991,
+      "wake_proxy_ready_ms": 275.515,
+      "wake_upstream_ready_ms": 242.078,
+      "wake_application_ready_ms": 53.019,
+      "proxy_request_p50_ms": 3.267,
+      "proxy_request_p95_ms": 4.478,
+      "proxy_stream_mib_per_s": 172.53,
+      "install_time_ms": 10494.45,
+      "install_footprint_bytes": 28433139,
+      "install_dep_count": 15,
+      "observations": {
+        "cli_ms": [
+          661.729962012032,
+          617.9231080022873,
+          624.9157939892029,
+          492.47780900623184,
+          723.4212780022062
+        ],
+        "startup_ms": [
+          573.2304130069679,
+          587.9907780035865,
+          603.8576510036364
+        ],
+        "wake_proxy_ms": [
+          275.51488899916876,
+          338.4348990075523,
+          270.433210011106
+        ],
+        "wake_upstream_ms": [
+          222.49605099204928,
+          242.07807600032538,
+          252.55787200876512
+        ],
+        "wake_application_ms": [
+          53.018838007119484,
+          96.35682300722692,
+          17.875338002340868
+        ],
+        "request_ms": [
+          2.961338992463425,
+          2.8718970133922994,
+          2.7912610094062984,
+          3.30925099842716,
+          3.097457010881044,
+          3.5629649937618524,
+          3.4527440002420917,
+          3.6315790057415143,
+          4.217891008011065,
+          3.1709320028312504,
+          3.2056599884526804,
+          3.2909120054682717,
+          3.4744169970508665,
+          3.1447369983652607,
+          3.3382309920853004,
+          4.2236079898430035,
+          4.30583099659998,
+          3.9421050023520365,
+          3.2900289952522144,
+          3.471211006399244,
+          5.1354020106373355,
+          3.041393996682018,
+          3.091377002419904,
+          3.2859409984666854,
+          2.9782830097246915,
+          3.523950988892466,
+          3.2619020057609305,
+          5.301609999150969,
+          3.515449003316462,
+          3.022066011908464,
+          4.567626005155034,
+          4.368587993667461,
+          3.2346439984394237,
+          3.27119100256823,
+          3.5724250046769157,
+          3.1266290025087073,
+          2.8146780095994473,
+          2.6843850064324215,
+          3.095488005783409,
+          2.936086995759979,
+          4.001503009931184,
+          3.019545998540707,
+          2.929236987256445,
+          3.1593579915352166,
+          3.11234500259161,
+          3.0412630003411323,
+          3.025261001312174,
+          3.2900520018301904,
+          3.1937640014803037,
+          3.32589699246455
+        ],
+        "rss_bytes": [
+          39940096,
+          39940096,
+          39940096,
+          39940096,
+          39940096
+        ],
+        "pss_bytes": [
+          30565376,
+          30565376,
+          30566400,
+          30566400,
+          30565376
+        ],
+        "idle_cpu_ticks": 0,
+        "clock_ticks_per_second": 100,
+        "idle_actual_seconds": 10.012052787002176,
+        "stream_seconds": 0.046369852003408596,
+        "stream_bytes": 8388608,
+        "installer_wall_ms": 10494.449505000375,
+        "install_bytes": {
+          "launcher": 98,
+          "environment": 28409229,
+          "kit": 23812
+        },
+        "installed_packages": [
+          "aiohappyeyeballs",
+          "aiohttp",
+          "aiosignal",
+          "anyio",
+          "attrs",
+          "certifi",
+          "frozenlist",
+          "h11",
+          "httpcore",
+          "httpx",
+          "idna",
+          "multidict",
+          "propcache",
+          "typing_extensions",
+          "yarl"
+        ]
+      },
+      "contract": {
+        "check": {
+          "id": "bench",
+          "idle_seconds": 0,
+          "probe_error": null,
+          "idle_after_seconds": 60,
+          "min_awake_seconds": 60,
+          "remaining_min_awake_seconds": "unknown",
+          "veto_inflight_requests": true,
+          "request_veto_active": "unknown",
+          "decision": "defer",
+          "decision_reasons": [
+            "Service is active now."
+          ],
+          "observation_source": "offline"
+        },
+        "failed_check": {
+          "id": "bench",
+          "idle_seconds": null,
+          "probe_error": {
+            "kind": "failed",
+            "message": "command exited with status 7"
+          },
+          "idle_after_seconds": 60,
+          "min_awake_seconds": 60,
+          "remaining_min_awake_seconds": "unknown",
+          "veto_inflight_requests": true,
+          "request_veto_active": "unknown",
+          "decision": "defer",
+          "decision_reasons": [
+            "Idle probe failed."
+          ],
+          "observation_source": "offline"
+        },
+        "failed_check_exit": 1,
+        "passive_http": 503,
+        "invalid_wake_http": {
+          "nonnumeric": 400,
+          "missing": 400,
+          "empty": 400,
+          "duplicate": 400
+        },
+        "wake_http": 303,
+        "start_count": 3,
+        "proxy_response": "hello-sleepi",
+        "stream_sha256": "0c77bc0a0795a93612d45256897456d0fcb24f151c44c150d07ecd03f4ef5168",
+        "cleanup_passed": true
+      },
+      "samples": {
+        "cli_samples": 5,
+        "startup_samples": 3,
+        "wake_samples": 3,
+        "request_samples": 50,
+        "stream_mib": 8,
+        "idle_seconds": 10.0
+      }
+    },
+    "rust": {
+      "runtime": "rust",
+      "idle_cpu_percent": 1.0994,
+      "idle_rss_bytes": 3051520,
+      "idle_pss_bytes": 1266688,
+      "cli_check_latency_ms": 10.176,
+      "daemon_startup_ms": 95.22,
+      "wake_proxy_ready_ms": 316.523,
+      "wake_upstream_ready_ms": 252.22,
+      "wake_application_ready_ms": 57.807,
+      "proxy_request_p50_ms": 10.32,
+      "proxy_request_p95_ms": 13.009,
+      "proxy_stream_mib_per_s": 156.64,
+      "install_time_ms": 20.43,
+      "install_footprint_bytes": 1445999,
+      "install_dep_count": 0,
+      "observations": {
+        "cli_ms": [
+          10.671658004866913,
+          9.664829995017499,
+          10.176220996072516,
+          5.1937880052719265,
+          10.178190001170151
+        ],
+        "startup_ms": [
+          210.92467600828968,
+          95.2204639906995,
+          12.08213801146485
+        ],
+        "wake_proxy_ms": [
+          502.5085730012506,
+          276.81022899923846,
+          316.52324300375767
+        ],
+        "wake_upstream_ms": [
+          242.50989400024991,
+          252.21987499389797,
+          258.71634599752724
+        ],
+        "wake_application_ms": [
+          259.9986790010007,
+          24.590354005340487,
+          57.80689700623043
+        ],
+        "request_ms": [
+          12.143922998802736,
+          10.93075300741475,
+          9.848020999925211,
+          10.355948994401842,
+          10.76631699106656,
+          10.01443799759727,
+          9.664315002737567,
+          11.119066999526694,
+          9.582540005794726,
+          10.816880007041618,
+          10.050525990664028,
+          9.957397996913642,
+          11.462938011391088,
+          9.096556008444168,
+          10.165510000661016,
+          14.457453988143243,
+          11.489017997519113,
+          11.891685004229657,
+          9.877930991933681,
+          10.123692991328426,
+          10.427560002426617,
+          10.342932000639848,
+          10.054379992652684,
+          11.7995150067145,
+          10.15587299480103,
+          10.297927001374774,
+          10.219671996310353,
+          10.365337991970591,
+          10.251497005810961,
+          10.685318004107103,
+          10.580618007224984,
+          11.066750987083651,
+          10.49140100076329,
+          11.069743006373756,
+          10.614744009217247,
+          9.991383005399257,
+          11.109143000794575,
+          9.557090990711004,
+          10.071090000565164,
+          9.803038003155962,
+          13.71758100867737,
+          7.59635899157729,
+          14.697179009090178,
+          6.647022004472092,
+          9.010009991470724,
+          11.391097999876365,
+          9.921792006934993,
+          9.617852003430016,
+          10.548474005190656,
+          10.023882001405582
+        ],
+        "rss_bytes": [
+          3051520,
+          3051520,
+          3051520,
+          3051520,
+          3051520
+        ],
+        "pss_bytes": [
+          1266688,
+          1266688,
+          1266688,
+          1266688,
+          1266688
+        ],
+        "idle_cpu_ticks": 11,
+        "clock_ticks_per_second": 100,
+        "idle_actual_seconds": 10.005080718998215,
+        "stream_seconds": 0.05107342801056802,
+        "stream_bytes": 8388608,
+        "installer_wall_ms": 20.43335601047147,
+        "install_bytes": {
+          "launcher": 1425256,
+          "environment": 0,
+          "kit": 20743
+        },
+        "installed_packages": []
+      },
+      "contract": {
+        "check": {
+          "decision": "defer",
+          "decision_reasons": [
+            "Service is active now."
+          ],
+          "id": "bench",
+          "idle_after_seconds": 60,
+          "idle_seconds": 0,
+          "min_awake_seconds": 60,
+          "observation_source": "offline",
+          "probe_error": null,
+          "remaining_min_awake_seconds": "unknown",
+          "request_veto_active": "unknown",
+          "veto_inflight_requests": true
+        },
+        "failed_check": {
+          "decision": "defer",
+          "decision_reasons": [
+            "Idle probe failed."
+          ],
+          "id": "bench",
+          "idle_after_seconds": 60,
+          "idle_seconds": null,
+          "min_awake_seconds": 60,
+          "observation_source": "offline",
+          "probe_error": {
+            "kind": "failed",
+            "message": "command exited with status 7"
+          },
+          "remaining_min_awake_seconds": "unknown",
+          "request_veto_active": "unknown",
+          "veto_inflight_requests": true
+        },
+        "failed_check_exit": 1,
+        "passive_http": 503,
+        "invalid_wake_http": {
+          "nonnumeric": 400,
+          "missing": 400,
+          "empty": 400,
+          "duplicate": 400
+        },
+        "wake_http": 303,
+        "start_count": 3,
+        "proxy_response": "hello-sleepi",
+        "stream_sha256": "0c77bc0a0795a93612d45256897456d0fcb24f151c44c150d07ecd03f4ef5168",
+        "cleanup_passed": true
+      },
+      "samples": {
+        "cli_samples": 5,
+        "startup_samples": 3,
+        "wake_samples": 3,
+        "request_samples": 50,
+        "stream_mib": 8,
+        "idle_seconds": 10.0
+      }
+    }
+  },
+  "contract_differences": [],
+  "source_proofs": {
+    "python": {
+      "matched_package_files": 26,
+      "release_artifact_sha256": "e510960ce824f6b0620ce82cf41b84db6c790dfc1789183b33cf3208c5cb98ac",
+      "installed_dependency_versions": {
+        "aiohappyeyeballs": "2.7.1",
+        "aiohttp": "3.14.5",
+        "aiosignal": "1.4.0",
+        "anyio": "4.16.0",
+        "attrs": "26.1.0",
+        "certifi": "2026.11.20",
+        "frozenlist": "1.8.0",
+        "h11": "0.16.0",
+        "httpcore": "1.0.9",
+        "httpx": "0.29.0",
+        "idna": "3.22",
+        "multidict": "7.2.1",
+        "propcache": "0.5.4",
+        "typing_extensions": "4.16.0",
+        "yarl": "1.25.1"
+      }
+    },
+    "rust": {
+      "release_artifact_sha256": "78816e636fedb3234e7130bca91fe46d92a9f31ff54f52f2608de2251f60c4be"
+    }
+  },
+  "cleanup_controls": {
+    "python": {
+      "result": "python: stream mismatch HTTP 200, 1048576/1048576 bytes, SHA256 3ac3338d67611f3edb444a8f730d5e3a6559d4640e7b1a2d5fa58bafbda3254a",
+      "both_ports_closed_after_failure": true
+    },
+    "rust": {
+      "result": "rust: stream mismatch HTTP 200, 1048576/1048576 bytes, SHA256 3ac3338d67611f3edb444a8f730d5e3a6559d4640e7b1a2d5fa58bafbda3254a",
+      "both_ports_closed_after_failure": true
+    }
+  },
+  "known_bad_controls": {
+    "missing Python and Rust workload maps": "python: missing or invalid workload sample map",
+    "different idle window": "unmatched workloads",
+    "missing RSS metric": "python: missing metric idle_rss_bytes",
+    "missing wake observation": "rust: missing or invalid observations for wake_upstream_ms",
+    "invalid request observation": "python: missing or invalid observations for request_ms",
+    "both contract records missing": "python: missing or invalid contract observations",
+    "fabricated p95 summary": "python: proxy_request_p95_ms disagrees with raw observations",
+    "unapproved wake response": "unapproved contract differences: [{'area': 'wake_http', 'severity': 'major', 'detail': 'Python 303; Rust 500'}]"
+  }
+}

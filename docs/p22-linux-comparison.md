@@ -1,5 +1,10 @@
 # P22 Linux Python and Rust comparison
 
+This is the historical P22 capture. The [P23 follow-up](p23-linux-evidence.md)
+covers the corrected native cancellation path. The [archived source
+measurements](../tests/fixtures/p23/p22-f6af1f9-comparison.json) support the
+historical table and corrected CPU counts below.
+
 Measured the frozen Python release at
 `2bf28fc48f71b5cfa0965cb054026de6e953d613` and the native candidate at
 `f6af1f99d45ae65f4b603288c98cd963f4278b3c`. Both ran in sequence on the same
@@ -32,7 +37,7 @@ launchers.
 | Added runtime package dependencies | 15 | 0 |
 
 CPU measures the supervisor process only. The Python and Rust windows lasted
-10.012 and 10.005 seconds and recorded 0 and 10 CPU ticks respectively.
+10.012 and 10.005 seconds and recorded 1 and 12 CPU ticks respectively.
 Wake timing begins just before the HTTP form request. The fixed fixture delays
 readiness for 100 ms after binding and records its monotonic readiness time.
 Application readiness ends when the proxied response includes the expected

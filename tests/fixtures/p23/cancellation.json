@@ -1,0 +1,243 @@
+{
+  "tested_revision": "1bb27dab46a8816387af74fecaea8f212f6b5a8b",
+  "results": {
+    "python": {
+      "provenance": {
+        "matched_package_files": 26,
+        "release_artifact_sha256": "e510960ce824f6b0620ce82cf41b84db6c790dfc1789183b33cf3208c5cb98ac",
+        "installed_dependency_versions": {
+          "aiohappyeyeballs": "2.7.1",
+          "aiohttp": "3.14.5",
+          "aiosignal": "1.4.0",
+          "anyio": "4.16.0",
+          "attrs": "26.1.0",
+          "certifi": "2026.11.20",
+          "frozenlist": "1.8.0",
+          "h11": "0.16.0",
+          "httpcore": "1.0.9",
+          "httpx": "0.29.0",
+          "idna": "3.22",
+          "multidict": "7.2.1",
+          "propcache": "0.5.4",
+          "typing_extensions": "4.16.0",
+          "yarl": "1.25.1"
+        }
+      },
+      "wait_generation": 1,
+      "next_wait_generation": 2,
+      "startup_wait_cancelled": {
+        "http": 503,
+        "starts": 0,
+        "durable_state": "asleep"
+      },
+      "inflight_grant_cancelled": {
+        "http": 503,
+        "starts": 0,
+        "durable_state": "asleep"
+      },
+      "normal_grant": {
+        "http": 200,
+        "starts": 1
+      },
+      "provider_trace": [
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "release",
+          "example-1",
+          "released"
+        ],
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "granted"
+        ],
+        [
+          "release",
+          "example-2",
+          "released"
+        ],
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-3",
+          "granted"
+        ],
+        [
+          "acquire",
+          "example-3",
+          "granted"
+        ],
+        [
+          "release",
+          "example-3",
+          "released"
+        ]
+      ],
+      "releases": [
+        "example-1",
+        "example-2",
+        "example-3"
+      ]
+    },
+    "rust": {
+      "provenance": {
+        "release_artifact_sha256": "78816e636fedb3234e7130bca91fe46d92a9f31ff54f52f2608de2251f60c4be"
+      },
+      "wait_generation": 1,
+      "next_wait_generation": 2,
+      "startup_wait_cancelled": {
+        "http": 503,
+        "starts": 0,
+        "durable_state": "asleep"
+      },
+      "inflight_grant_cancelled": {
+        "http": 503,
+        "starts": 0,
+        "durable_state": "asleep"
+      },
+      "normal_grant": {
+        "http": 200,
+        "starts": 1
+      },
+      "provider_trace": [
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-1",
+          "retry"
+        ],
+        [
+          "release",
+          "example-1",
+          "released"
+        ],
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "retry"
+        ],
+        [
+          "acquire",
+          "example-2",
+          "granted"
+        ],
+        [
+          "release",
+          "example-2",
+          "released"
+        ],
+        [
+          "begin",
+          null,
+          "ready"
+        ],
+        [
+          "acquire",
+          "example-3",
+          "granted"
+        ],
+        [
+          "acquire",
+          "example-3",
+          "granted"
+        ],
+        [
+          "release",
+          "example-3",
+          "released"
+        ]
+      ],
+      "releases": [
+        "example-1",
+        "example-2",
+        "example-3"
+      ]
+    },
+    "control": {
+      "known_bad_rejected": "startup occurred or durable asleep state changed without admission",
+      "starts": 1
+    }
+  }
+}
