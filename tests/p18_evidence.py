@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from ipaddress import IPv4Address, IPv6Address
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -13,8 +15,33 @@ from .p18_rehearsal import run_rehearsal, validate_rehearsal_report
 
 SCHEMA_VERSION = "p18-evidence-v1"
 UNVERIFIED_PLATFORMS = ("macos", "freebsd", "wsl2")
+_IPV4_LOOPBACK = IPv4Address("127.0.0.1")
+_P15_SCHEMA = "p15-baseline-v1"
+_AWAKE_TICKS = "awake_daemon_own_cpu_ticks"
+_AWAKE_RSS = "awake_daemon_rss_bytes"
+_FRONT_DOOR_WAIT = "end_to_end_wait_ms"
+_INTEGER = (int,)
+_NUMBER = (int, float)
+_OPTIONAL_BYTES = (int, type(None))
+_P15_CPU = {
+    _AWAKE_TICKS: _INTEGER,
+    "asleep_daemon_own_cpu_ticks": _INTEGER,
+    "awake_host_idle_cpu_pct": _NUMBER,
+}
+_P15_MEMORY = {
+    _AWAKE_RSS: _INTEGER,
+    "asleep_daemon_rss_bytes": _INTEGER,
+    "awake_daemon_pss_bytes": _OPTIONAL_BYTES,
+    "asleep_daemon_pss_bytes": _OPTIONAL_BYTES,
+}
+_P15_TIMINGS = {
+    "dependency_startup_ms": _NUMBER,
+    "application_readiness_ms": _NUMBER,
+    _FRONT_DOOR_WAIT: _NUMBER,
+}
 
 _IPV4_RE = re.compile(r"\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b")
+_IPV6_RE = re.compile(r"(?<![A-Za-z0-9_:])(?:[0-9A-Fa-f.]*:){2}[0-9A-Fa-f:.]*(?![A-Za-z0-9_:])")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _TOKEN_RE = re.compile(r"(gho_[A-Za-z0-9_]+|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)")
 _FORBIDDEN_HOST_RE = re.compile(
@@ -37,6 +64,7 @@ def validate_sanitized_payload(payload: Any, *, path: str = "root") -> None:
             key_str = str(key)
             if key_str.lower() in _FORBIDDEN_KEYS:
                 raise EvidenceError(f"forbidden sensitive key {key_str!r} at {path}")
+            validate_sanitized_payload(key_str, path=f"{path} key")
             validate_sanitized_payload(value, path=f"{path}.{key_str}")
     elif isinstance(payload, list):
         for idx, item in enumerate(payload):
@@ -47,12 +75,21 @@ def validate_sanitized_payload(payload: Any, *, path: str = "root") -> None:
             octets = [int(part) for part in ip.split(".")]
             if all(0 <= o <= 255 for o in octets) and ip != "127.0.0.1":
                 raise EvidenceError(f"non-loopback IPv4 {ip!r} found at {path}")
+        for match in _IPV6_RE.finditer(payload):
+            try:
+                address = IPv6Address(match.group().rstrip("."))
+            except ValueError:
+                continue
+            if not (address.is_loopback or address.ipv4_mapped == _IPV4_LOOPBACK):
+                raise EvidenceError(f"non-loopback IPv6 found at {path}")
         if _TOKEN_RE.search(payload):
             raise EvidenceError(f"token/credential pattern found at {path}")
         if _FORBIDDEN_HOST_RE.search(payload):
             raise EvidenceError(f"non-sanitized hostname/domain found at {path}")
         if _EMAIL_RE.search(payload):
             raise EvidenceError(f"email/PII pattern found at {path}")
+    elif isinstance(payload, float) and not math.isfinite(payload):
+        raise EvidenceError(f"nonfinite number found at {path}")
 
 
 def validate_platform_gaps(report: dict[str, Any]) -> None:
@@ -130,6 +167,38 @@ def validate_runtime_decision_gates(report: dict[str, Any]) -> None:
         )
 
 
+def _validate_metrics(
+    group: Any, fields: dict[str, tuple[type, ...]], *, source: str,
+) -> None:
+    if not isinstance(group, dict):
+        raise EvidenceError(f"missing {source} metric group")
+    for key, allowed_types in fields.items():
+        value = group.get(key)
+        if key not in group or type(value) not in allowed_types:
+            raise EvidenceError(f"missing or invalid {source} metric {key}")
+        if value is None:
+            continue
+        if (
+            (type(value) is float and not math.isfinite(value))
+            or value < 0
+            or (key == "awake_host_idle_cpu_pct" and value > 100)
+        ):
+            raise EvidenceError(f"out of range {source} metric {key}")
+
+
+def _validate_p15_summary(summary: Any) -> None:
+    if not isinstance(summary, dict) or summary.get("schema_version") != _P15_SCHEMA:
+        raise EvidenceError("expected a p15-baseline-v1 summary")
+    if summary.get("platform") != "linux":
+        raise EvidenceError("P15 baseline platform must be linux")
+    revision = summary.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
+        raise EvidenceError("P15 baseline revision must be a full Git hash")
+    _validate_metrics(summary.get("cpu"), _P15_CPU, source="P15 CPU")
+    _validate_metrics(summary.get("memory"), _P15_MEMORY, source="P15 memory")
+    _validate_metrics(summary.get("timing_p50_ms"), _P15_TIMINGS, source="P15 timing")
+
+
 def validate_evidence_report(report: dict[str, Any]) -> None:
     """Run all P18-S02 validators on a comparison report."""
     if report.get("schema_version") != SCHEMA_VERSION:
@@ -141,34 +210,59 @@ def validate_evidence_report(report: dict[str, Any]) -> None:
     comp = report.get("linux_baseline_comparison")
     if not isinstance(comp, dict):
         raise EvidenceError("missing linux_baseline_comparison")
-    for metric in ("cpu", "memory", "startup_latency_ms", "wake_latency_ms"):
-        if metric not in comp:
-            raise EvidenceError(f"linux_baseline_comparison missing {metric!r}")
+    baseline = comp.get("p15_linux_baseline")
+    _validate_p15_summary(baseline)
+    _validate_metrics(
+        comp.get("cpu"),
+        {"p15_linux_awake_ticks": _INTEGER, "rehearsal_user_seconds": _NUMBER,
+         "rehearsal_system_seconds": _NUMBER},
+        source="comparison CPU",
+    )
+    _validate_metrics(
+        comp.get("memory"),
+        {"p15_linux_awake_rss_bytes": _INTEGER, "rehearsal_daemon_rss_bytes": _OPTIONAL_BYTES,
+         "rehearsal_max_rss_bytes": _INTEGER},
+        source="comparison memory",
+    )
+    _validate_metrics(
+        comp.get("startup_latency_ms"), {"rehearsal_front_door_ms": _NUMBER},
+        source="comparison startup",
+    )
+    _validate_metrics(
+        comp.get("wake_latency_ms"),
+        {"p15_front_door_wait_p50_ms": _NUMBER, "rehearsal_health_response_ms": _NUMBER},
+        source="comparison wake",
+    )
+    if comp["wake_latency_ms"].get("matched_workload") is not False:
+        raise EvidenceError("P15 and P18 used different wake workloads")
+    if (
+        comp["cpu"]["p15_linux_awake_ticks"] != baseline["cpu"][_AWAKE_TICKS]
+        or comp["memory"]["p15_linux_awake_rss_bytes"] != baseline["memory"][_AWAKE_RSS]
+        or comp["wake_latency_ms"]["p15_front_door_wait_p50_ms"]
+        != baseline["timing_p50_ms"][_FRONT_DOOR_WAIT]
+    ):
+        raise EvidenceError("comparison does not match the P15 baseline summary")
 
 
 def extract_p15_baseline_summary(p15_report: dict[str, Any]) -> dict[str, Any]:
     """Extract sanitized CPU, memory, startup, and wake metrics from a P15 report."""
-    s01 = p15_report["s01_resource_and_overhead"]
-    pair = s01["pairs"][0]["summary"]
-    s03 = p15_report["s03_wake_to_readiness"]["summary"]
-    return {
-        "schema_version": p15_report["schema_version"],
-        "revision": p15_report["revision"],
-        "platform": p15_report["environment"]["platform"],
-        "cpu": {
-            "awake_daemon_own_cpu_ticks": pair["awake"]["daemon_own_cpu_ticks"],
-            "asleep_daemon_own_cpu_ticks": pair["asleep"]["daemon_own_cpu_ticks"],
-            "awake_host_idle_cpu_pct": pair["awake"]["host_idle_cpu_pct"],
-        },
-        "memory": {
-            "awake_daemon_rss_bytes": pair["awake"]["daemon_rss_bytes"],
-            "awake_daemon_pss_bytes": pair["awake"].get("daemon_pss_bytes"),
-            "asleep_daemon_rss_bytes": pair["asleep"]["daemon_rss_bytes"],
-            "asleep_daemon_pss_bytes": pair["asleep"].get("daemon_pss_bytes"),
-        },
-        "startup_latency_ms": s03["application_readiness_ms"]["p50_ms"],
-        "wake_latency_ms": s03["end_to_end_wait_ms"]["p50_ms"],
-    }
+    if not isinstance(p15_report, dict) or p15_report.get("schema_version") != _P15_SCHEMA:
+        raise EvidenceError("expected a p15-baseline-v1 report")
+    try:
+        pair = p15_report["s01_resource_and_overhead"]["pairs"][0]["summary"]
+        stages = p15_report["s03_wake_to_readiness"]["summary"]
+        summary = {
+            "schema_version": p15_report["schema_version"],
+            "revision": p15_report["revision"],
+            "platform": p15_report["environment"]["platform"],
+            "cpu": {key: pair[key] for key in _P15_CPU},
+            "memory": {key: pair[key] for key in _P15_MEMORY},
+            "timing_p50_ms": {key: stages[key]["p50_ms"] for key in _P15_TIMINGS},
+        }
+    except (KeyError, IndexError, TypeError) as exc:
+        raise EvidenceError("missing or malformed P15 resource pair or wake stage summary") from exc
+    _validate_p15_summary(summary)
+    return summary
 
 
 def build_comparison_report(
@@ -223,12 +317,12 @@ def build_comparison_report(
                 "rehearsal_max_rss_bytes": rehearsal_metrics["max_rss_bytes"],
             },
             "startup_latency_ms": {
-                "p15_linux_p50_ms": p15_summary["startup_latency_ms"],
-                "rehearsal_ms": rehearsal_metrics["startup_latency_ms"],
+                "rehearsal_front_door_ms": rehearsal_metrics["startup_latency_ms"],
             },
             "wake_latency_ms": {
-                "p15_linux_p50_ms": p15_summary["wake_latency_ms"],
-                "rehearsal_ms": rehearsal_metrics["wake_latency_ms"],
+                "p15_front_door_wait_p50_ms": p15_summary["timing_p50_ms"]["end_to_end_wait_ms"],
+                "rehearsal_health_response_ms": rehearsal_metrics["wake_latency_ms"],
+                "matched_workload": False,
             },
         },
         "platform_gaps": {
@@ -246,7 +340,7 @@ def build_comparison_report(
             "retained_beta_issues": [94, 95, 96],
             "decision_ready": False,
             "live_host_evidence_refs": [],
-            "visibility_posture": "private",
+            "visibility_posture": "unverified",
         },
     }
     validate_evidence_report(report)
@@ -261,11 +355,14 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="Optional output path")
     args = parser.parse_args()
 
-    p15_raw = json.loads(args.p15_json.read_text(encoding="utf-8"))
-    p15_summary = extract_p15_baseline_summary(p15_raw)
-    rehearsal = asyncio.run(run_rehearsal(mode="simulated"))
-    report = build_comparison_report(rehearsal, p15_summary)
-    text = json.dumps(report, indent=2)
+    try:
+        p15_raw = json.loads(args.p15_json.read_text(encoding="utf-8"))
+        p15_summary = extract_p15_baseline_summary(p15_raw)
+        rehearsal = asyncio.run(run_rehearsal(mode="simulated"))
+        report = build_comparison_report(rehearsal, p15_summary)
+        text = json.dumps(report, indent=2, allow_nan=False)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"P18 evidence: {exc}\n")
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
     else:

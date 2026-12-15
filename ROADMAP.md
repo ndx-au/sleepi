@@ -15,7 +15,7 @@ The [product requirements](PRD.md) define the service contract and operator work
 | M6 · Coordinate cold starts | P11, after P08 and P09 | Optional admission limits concurrent starts while preserving standalone operation. |
 | M7 · Integrate NDU | P12–P16 | Verify installer, status, mesh and release gates. |
 | M8 · Constrained links | P17–P18 | Isolate lifecycle decisions and measure portable behavior. |
-| M9 · Native Sleepi | P19–P22 | Independent parity, measurements and reversible release precede import. |
+| M9 · Native Sleepi | P19–P23 | Independent parity, measurements and reversible release precede import. |
 
 ## P00 · Preview a shutdown decision
 
@@ -462,7 +462,7 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 
 ## P22 · Differential qualification and reversible alpha
 
-**M9 entry.** P21. Reuse P15–P18 evidence and retain operator-only gates. Measure matched CPU, RSS, startup, wake latency, throughput and installation cost on the same hardware. Publish sanitized platform results and document regressions.
+**M9 entry.** P21. Reuse P15–P18 evidence and retain operator-only gates. Measure matched CPU, RSS, startup, wake latency, throughput and installation cost on the same hardware. Publish sanitized platform results and document regressions. [P23](#p23--native-startup-cancellation-parity-and-linux-evidence) owns forward remediation for reviewed local defects F05 and F06. P22 retains its existing mappings and acceptance gates.
 
 **Exit gates.** Require independent review of contract differences, real platform evidence, a successful upgrade and rollback rehearsal including state restoration, and explicit operator acceptance. Coordinate native alpha packaging with NDU. Preserve the reference tag and migration notes. Hand off the tested revision for workspace import only after these gates pass.
 
@@ -474,3 +474,17 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 | [P22-S02](https://github.com/ndx-au/sleepi/issues/118) | Local upgrade and rollback rehearsal (Python -> opt-in native Rust -> rollback to Python) including durable state snapshot restoration, plus opt-in native alpha packaging and migration notes preserving the `2bf28fc` reference tag plan | [P21-S04](https://github.com/ndx-au/sleepi/issues/116), [P22-S01](https://github.com/ndx-au/sleepi/issues/117), [P16-S03](https://github.com/ndx-au/sleepi/issues/91) |
 | [P22-S03](https://github.com/ndx-au/sleepi/issues/119) | Real non-Linux platform evidence (macOS, FreeBSD, WSL 2), NDU native alpha packaging coordination, explicit operator acceptance/cutover decision (retaining `#86`–`#87`, `#94`–`#96`, `#102`–`#104`), and workspace import handoff | [P22-S01](https://github.com/ndx-au/sleepi/issues/117), [P22-S02](https://github.com/ndx-au/sleepi/issues/118); externally gated on [P07-S08](https://github.com/ndx-au/sleepi/issues/46)–[P07-S10](https://github.com/ndx-au/sleepi/issues/48), [P15-S06](https://github.com/ndx-au/sleepi/issues/86)–[P15-S07](https://github.com/ndx-au/sleepi/issues/87), [P16-S06](https://github.com/ndx-au/sleepi/issues/94)–[P16-S08](https://github.com/ndx-au/sleepi/issues/96), [P18-S03](https://github.com/ndx-au/sleepi/issues/102)–[P18-S05](https://github.com/ndx-au/sleepi/issues/104) |
 | [P22-S04](https://github.com/ndx-au/sleepi/issues/120) | Independent phase-exit verification of contract differences, all integrated P22 gates, and known-bad controls | [P22-S01](https://github.com/ndx-au/sleepi/issues/117), [P22-S02](https://github.com/ndx-au/sleepi/issues/118), [P22-S03](https://github.com/ndx-au/sleepi/issues/119) |
+
+## P23 · Native startup cancellation parity and Linux evidence
+
+**M9 entry.** P21 independent verification passed. P22 exhausted its two authorized fix passes with [F05 and F06 open](phase-fix-P22.md). Use the signed [PR #122 candidate](https://github.com/ndx-au/sleepi/pull/122) at `03736c1` as the implementation baseline, retaining its recovery/admission work and harnesses. Derive a separate candidate branch from that head and integrate current main before review. Check PR ownership and changes to the candidate before writing. This phase owns forward remediation and local independent evidence. P22 retains its historical findings, platform, packaging, operator and import gates.
+
+**Exit gates.** In matched disposable installed Linux environments, frozen Python and native must expose and cancel the same eligible startup wait. Pressure relief after accepted cancellation must leave zero starts and HTTP 503 without leaking reservations. Without cancellation, a valid confirmation must still precede exactly one successful start and eventual release. Preserve refusal, recovery and rollback behavior. Reconcile published comparison data with raw observations. Review the precise integrated candidate independently with known-bad controls for lost cancellation and an edited CPU count. Python remains the shipping runtime until P22 cutover gates pass.
+
+### Workslice mappings
+
+| Workslice | Outcome and gate coverage | Dependencies |
+| --- | --- | --- |
+| [P23-S01](https://github.com/ndx-au/sleepi/issues/124) | Installed native deferred wait visibility, cancellation, and reservation cleanup | [P21-S04](https://github.com/ndx-au/sleepi/issues/116), signed [P22 candidate](https://github.com/ndx-au/sleepi/pull/122) |
+| [P23-S02](https://github.com/ndx-au/sleepi/issues/125) | Matched Linux comparison, corrected CPU narrative, and quiescent rollback | [P23-S01](https://github.com/ndx-au/sleepi/issues/124) |
+| [P23-S03](https://github.com/ndx-au/sleepi/issues/126) | Independent integrated candidate verification and known-bad controls | [P23-S01](https://github.com/ndx-au/sleepi/issues/124), [P23-S02](https://github.com/ndx-au/sleepi/issues/125) |

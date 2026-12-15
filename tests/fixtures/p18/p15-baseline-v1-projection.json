@@ -1,0 +1,41 @@
+{
+  "schema_version": "p15-baseline-v1",
+  "revision": "e8a698b459afad5bb36d3af4435eae5934de6937",
+  "environment": {
+    "platform": "linux"
+  },
+  "s01_resource_and_overhead": {
+    "pairs": [
+      {
+        "summary": {
+          "awake_daemon_own_cpu_ticks": 0,
+          "asleep_daemon_own_cpu_ticks": 0,
+          "awake_host_idle_cpu_pct": 42.056,
+          "awake_daemon_rss_bytes": 39583744,
+          "awake_daemon_pss_bytes": 29862912,
+          "asleep_daemon_rss_bytes": 39583744,
+          "asleep_daemon_pss_bytes": 29963264
+        }
+      }
+    ]
+  },
+  "s03_wake_to_readiness": {
+    "summary": {
+      "dependency_startup_ms": {
+        "sample_count": 3,
+        "p50_ms": 120.5902,
+        "p95_ms": 123.9608
+      },
+      "application_readiness_ms": {
+        "sample_count": 3,
+        "p50_ms": 80.3921,
+        "p95_ms": 80.414
+      },
+      "end_to_end_wait_ms": {
+        "sample_count": 3,
+        "p50_ms": 309.7365,
+        "p95_ms": 310.6109
+      }
+    }
+  }
+}
