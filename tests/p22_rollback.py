@@ -154,6 +154,15 @@ def run_rollback(native_bin: Path, wheel_dir: Path, work_dir: Path) -> dict:
                 time.sleep(0.1)
             _require(live["id"] == "bench" and live["observation_source"] == "live"
                      and live["probe_error"] is None, f"{name}: live check failed: {live!r}")
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                asleep = _read_saved_state(env, home, state_dir)
+                if asleep["stable"] == "asleep" and asleep["transition"] is None:
+                    break
+                # Keep the application route quiet during the idle window.
+                time.sleep(0.2)
+            else:
+                raise TimeoutError(f"{name}: idle sleep did not reach durable asleep state")
             _wait_wake_form(url)
         finally:
             _stop_proc(proc)
