@@ -43,3 +43,7 @@
 | `P18-S02` Platform-gap preservation | `test_comparison_report_and_gap_preservation` (`macos/freebsd/wsl2 == "unverified"`) | `test_known_bad_platform_gap_overclaim_controls` (marking `macos="verified"`, `simulation_fixture_runs` as `live_host`, `linux` claiming `live_non_linux_claim=True`) | Expected `EvidenceError`; observed `EvidenceError` on all 3 controls | PASS |
 | `P18-S02` Host-retirement protocol | `validate_host_retirement(approved)` with baseline & operator approval | `test_known_bad_host_retirement_controls` (restart without documented baseline or without operator approval) | Expected `EvidenceError`; observed `EvidenceError` on both controls | PASS |
 | `P18-S04` Decision & `#94`–`#96` gate retention | `runtime_decision_gate` targets `[86, 87]`, retains `[94, 95, 96]`, `decision_ready=False` | `test_known_bad_premature_decision_and_beta_gate_controls` (`decision_ready=True` without live refs; dropping `96`) | Expected `EvidenceError`; observed `EvidenceError` on both controls | PASS |
+
+## Reconciliation under ADR 0015
+
+ADR 0015 superseded the decision about starting Rust implementation. For B02, [#103](https://github.com/ndx-au/sleepi/issues/103) files the sanitized findings from [#102](https://github.com/ndx-au/sleepi/issues/102) on [#86](https://github.com/ndx-au/sleepi/issues/86) and [#87](https://github.com/ndx-au/sleepi/issues/87) before those issues close, while retaining the P16 beta gaps. The subsequent cutover decision remains with #86.

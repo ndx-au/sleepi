@@ -41,3 +41,7 @@
 | S04 Install burden | Cold `PIP_NO_CACHE_DIR=1` (`p50=13.19 s`, `28.43 MB`), rerun preserved user files | Warm cache as cold, rerun overwrote files, omitted `launcher_path` | All 3 rejected by `validate_s04` | PASS |
 | S05 Failure pack | Reboot `boot_id` change + identity re-established; admission wait/cancel + `start_count=1`; upload veto vs opt-out | Skipped reboot recovery, same `boot_id`, `start_count=2`, veto ignored | All 4 rejected by `validate_s05` | PASS |
 | S06 Operator decision | N/A (external blockers `#25`, `#60`, and operator review open) | No `docs/decisions/` P15 record; Rust port unscheduled | Remains `OPEN` / `BLOCKED` | BLOCKED |
+
+## Reconciliation under ADR 0015
+
+ADR 0015 superseded the decision about starting Rust implementation. B01 now tracks the cutover decision in [#86](https://github.com/ndx-au/sleepi/issues/86), including the P04 and P10 trials and live evidence delivered through [#102](https://github.com/ndx-au/sleepi/issues/102) and [#103](https://github.com/ndx-au/sleepi/issues/103). B02 remains open for independent verification in [#87](https://github.com/ndx-au/sleepi/issues/87).
