@@ -53,6 +53,16 @@ jobs:
           cmp idle.before "$HOME/.sleepi/svc/test/idle.sh"
           test "$(cat "$HOME/.sleepi/config.json.state/test")" = preserve
           cmp "$SLEEPI_NATIVE_BIN" "$HOME/.local/bin/sleepi"
+          printf 'invalid config\n' > "$HOME/.sleepi/config.json"
+          printf '#!/bin/sh\necho old\n' > "$HOME/.local/bin/sleepi"
+          cp "$HOME/.local/bin/sleepi" launcher.before
+          cp "$HOME/.sleepi/config.json" invalid.before
+          if sh "$GITHUB_WORKSPACE/scripts/install-native.sh"; then
+            echo "Invalid config unexpectedly accepted" >&2
+            exit 1
+          fi
+          cmp launcher.before "$HOME/.local/bin/sleepi"
+          cmp invalid.before "$HOME/.sleepi/config.json"
       - name: Stage native executable
         run: |
           mkdir dist

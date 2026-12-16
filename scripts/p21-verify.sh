@@ -19,7 +19,7 @@ NATIVE_BIN="$CARGO_TARGET_DIR/debug/sleepi"
 echo "==> Step 1: Clean Python-free install + init + full demo cycle"
 NO_PY_BIN="$JOB_DIR/no-py-bin"
 mkdir -p "$NO_PY_BIN"
-for cmd in sh cp mv rm mkdir chmod cat date id env curl dirname grep sleep; do
+for cmd in sh cp mv rm mkdir chmod cat date id env curl dirname grep sleep install mktemp unlink rmdir; do
   p="$(command -v "$cmd" 2>/dev/null || true)"
   if [ -n "$p" ] && [ -x "$p" ]; then
     ln -sf "$p" "$NO_PY_BIN/$cmd"
@@ -35,7 +35,7 @@ chmod 0700 "$ISO_RUN"
 env -i HOME="$ISO_HOME" XDG_RUNTIME_DIR="$ISO_RUN" PATH="$NO_PY_BIN" \
   sh -c '! command -v python3 >/dev/null 2>&1 && ! command -v python >/dev/null 2>&1'
 
-# Run opt-in native installer in Python-free PATH
+# Run the native installer in Python-free PATH
 env -i HOME="$ISO_HOME" XDG_RUNTIME_DIR="$ISO_RUN" PATH="$NO_PY_BIN" \
   SLEEPI_NATIVE_BIN="$NATIVE_BIN" \
   sh "$REPO_ROOT/scripts/install-native.sh"
