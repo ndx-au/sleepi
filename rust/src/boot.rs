@@ -106,6 +106,36 @@ impl BootIdentityProvider for LinuxProcSource {
     }
 }
 
+/// Read the host's boot identity from its native source.
+#[cfg(not(target_os = "macos"))]
+pub fn read_native_boot_id() -> Result<String, BootIdentityUnavailable> {
+    LinuxProcSource::default().read_boot_id()
+}
+
+/// Read the Darwin kernel's persistent per-boot UUID.
+#[cfg(target_os = "macos")]
+pub fn read_native_boot_id() -> Result<String, BootIdentityUnavailable> {
+    let mut buffer = [0_u8; 128];
+    let mut size = buffer.len();
+    // The name is NUL-terminated and the writable buffer has size bytes.
+    // Passing no new value makes the sysctl read-only.
+    let status = unsafe {
+        libc::sysctlbyname(
+            c"kern.bootsessionuuid".as_ptr(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status != 0 || size > buffer.len() {
+        return Err(BootIdentityUnavailable(format!(
+            "Boot identity is unavailable: {MACOS_BOOT_SYSCTL}"
+        )));
+    }
+    parse_boot_session_uuid(&buffer[..size])
+}
+
 /// Parse macOS `kern.bootsessionuuid` raw bytes.
 pub fn parse_boot_session_uuid(raw: &[u8]) -> Result<String, BootIdentityUnavailable> {
     let slice = raw.split(|&b| b == 0).next().unwrap_or(&[]);

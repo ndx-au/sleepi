@@ -68,6 +68,7 @@ candidate source checkout as the installation user.
 
 ```sh
 SLEEPI_NATIVE_BIN=/absolute/path/to/verified/sleepi sh scripts/install-native.sh
+"$HOME/.local/bin/sleepi" --validate-config "$HOME/.sleepi/config.json"
 "$HOME/.local/bin/sleepi" --check
 ```
 

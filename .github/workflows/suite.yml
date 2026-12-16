@@ -53,7 +53,35 @@ jobs:
           cmp idle.before "$HOME/.sleepi/svc/test/idle.sh"
           test "$(cat "$HOME/.sleepi/config.json.state/test")" = preserve
           cmp "$SLEEPI_NATIVE_BIN" "$HOME/.local/bin/sleepi"
+          "$HOME/.local/bin/sleepi" --validate-config "$HOME/.sleepi/config.json"
+          rm "$HOME/.sleepi/config.json.state/test"
+          export XDG_RUNTIME_DIR="$(mktemp -d /tmp/sleepi-ci.XXXXXXXX)"
+          "$HOME/.local/bin/sleepi" >daemon.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          ready=
+          for attempt in $(seq 1 80); do
+            if "$HOME/.local/bin/sleepi" status >status.json 2>/dev/null &&
+              grep -Fq '"freshness":"live"' status.json &&
+              grep -Fq '"state":"asleep"' status.json &&
+              grep -Fq '"can_wake":true' status.json; then
+              ready=yes
+              break
+            fi
+            sleep 0.1
+          done
+          if [ "$ready" != yes ]; then
+            cat status.json daemon.log
+            exit 1
+          fi
+          kill "$pid"
+          wait "$pid"
+          trap - EXIT
           printf 'invalid config\n' > "$HOME/.sleepi/config.json"
+          if "$HOME/.local/bin/sleepi" --validate-config "$HOME/.sleepi/config.json"; then
+            echo "Invalid configuration unexpectedly accepted" >&2
+            exit 1
+          fi
           printf '#!/bin/sh\necho old\n' > "$HOME/.local/bin/sleepi"
           cp "$HOME/.local/bin/sleepi" launcher.before
           cp "$HOME/.sleepi/config.json" invalid.before

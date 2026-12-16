@@ -16,7 +16,7 @@ use crate::admission::{
     AdmissionError, StartupTicket, SystemStorageObserver, UnixAdmissionClient, acquire,
     validate_reply,
 };
-use crate::boot::LinuxProcSource;
+use crate::boot::read_native_boot_id;
 use crate::commands::ProcessCommandRunner;
 use crate::config::{ProbeSpec, ServiceConfig};
 use crate::http_client::StdHttpProbeClient;
@@ -36,7 +36,7 @@ use crate::sockets::{
 use crate::state::{
     SavedState, StableState, StateReadError, StateReadErrorKind, StateStore, Transition, WakeHold,
 };
-use crate::traits::{AdmissionClient, BootIdentityProvider, Clock, SystemClock};
+use crate::traits::{AdmissionClient, Clock, SystemClock};
 
 static SIG_STOP: AtomicBool = AtomicBool::new(false);
 
@@ -873,7 +873,7 @@ pub fn run_daemon(
         }
         None => None,
     };
-    let boot_id = LinuxProcSource::default().read_boot_id().ok();
+    let boot_id = read_native_boot_id().ok();
     let clock = Arc::new(SystemClock);
     let daemon_instance = std::fs::File::open("/dev/urandom")
         .and_then(new_daemon_instance)
