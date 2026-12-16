@@ -38,6 +38,14 @@ This leaves a race when a daemon or wait changes after revalidation. The new
 native command closes that race when the consumer supplies the tokens. The
 integrated review must include an adapter that forwards them.
 
+Ops Man `f857bdf` implements the native binding. The installed positive
+suite passed for both runtimes at that pin. Its live race harness replaced
+the daemon or the wait after final preview validation, inside the provider
+wrapper before dispatch. Sleepi refused both operations and left the
+replacements intact. Deliberately omitting the binding woke the replacement
+daemon's service and cancelled the replacement wait. The published harness
+is tracked on the [Ops Man candidate](https://github.com/ndx-au/ops-man/pull/79).
+
 ## Installed Linux evidence
 
 On Debian 13 x86_64, Python 3.12.13 loaded all 26 package files verified
@@ -58,7 +66,9 @@ Both cancelled attempts left HTTP 503 and zero launches. Cleared capacity
 allowed a single startup and release. The old identity and wrong-generation
 controls left the current wait unchanged. Skipping cancellation produced a
 verified start and failed the zero-launch gate. Python rollback restored
-state bytes and the previous launcher and rejected an invalid snapshot.
+state bytes and the previous launcher and rejected an invalid snapshot. The
+old freshness spelling, stale or future times, and unavailable status caused
+Ops Man to refuse before any provider action.
 
 The matched status test ran 40 warmed installed calls per runtime, alternating
 order, with two asleep disposable services and no starts. Wall time includes
@@ -72,7 +82,7 @@ system time. Measurements are milliseconds per call.
 
 These are one host's installed CLI measurements, with separate state and
 configuration for each provider. They exclude background daemon and console
-costs. The native value chiefly reflects local response latency. The separate
+costs. The native wall measurement includes the daemon's local response. The separate
 console profile covers a fixed five-second refresh delay and measures its own
 cost, provider calls, daemon cost and observation age.
 
@@ -95,3 +105,12 @@ python -B -m tests.p24_provider_profile --native-bin "$NATIVE" --wheel-dir "$WHE
   --rcop "$RCOP" --resource-copd "$RESOURCE_COPD" --seconds 600 \
   --work-dir "$TMPDIR/profile" --output "$TMPDIR/status-cost.json"
 ```
+
+For the prior-version control, install a build from `62f7ce5` as the
+native input to the profile. The same `fresh_rows` assertion rejects
+its `fresh` spelling. For the same-PID control, in a detached throwaway
+copy replace the return from `new_daemon_instance` with a fixed-width
+hex representation of `std::process::id()`. Run
+`cargo test daemon_identity_uses_per_launch_entropy_within_the_same_process`.
+The two fixture entropy values then produce identical identities and the
+inequality assertion fails.

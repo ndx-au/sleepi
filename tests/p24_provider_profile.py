@@ -22,7 +22,6 @@ from .p22_comparison import (
 CLIENT = """import json
 import os
 from pathlib import Path
-from math import ceil
 import resource
 import subprocess
 import sys
