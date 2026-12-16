@@ -6,7 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -236,7 +236,7 @@ impl StateStore {
             kind: StateReadErrorKind::Unreadable,
             detail: e.to_string(),
         })?;
-        if (meta.mode() & libc::S_IFMT) != libc::S_IFREG {
+        if !meta.is_file() {
             return Err(StateReadError {
                 kind: StateReadErrorKind::Unreadable,
                 detail: format!("not a regular file: {}", path.display()),

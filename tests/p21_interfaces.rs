@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -36,8 +36,17 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
         .unwrap_or_else(std::env::temp_dir);
     let dir = base.join(format!("sleepi-p21-{label}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
     dir
+}
+
+fn assert_http_drained(inflight: &InflightTracker) {
+    // The connection can reach EOF before the handler drops its counter guard.
+    let deadline = std::time::Instant::now() + Duration::from_secs(1);
+    while inflight.active_http() != 0 && std::time::Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(inflight.active_http(), 0);
 }
 
 fn sample_service(id: &str, listen: &str, upstream: &str) -> ServiceConfig {
@@ -60,14 +69,14 @@ fn sample_service(id: &str, listen: &str, upstream: &str) -> ServiceConfig {
         },
         min_awake_seconds: 10,
         start: CommandSpec {
-            argv: vec!["/bin/true".into()],
+            argv: vec!["/bin/sh".into(), "-c".into(), "true".into()],
         },
         stop: CommandSpec {
-            argv: vec!["/bin/true".into()],
+            argv: vec!["/bin/sh".into(), "-c".into(), "true".into()],
         },
         ready: Readiness {
             probe: ProbeSpec::Command(CommandSpec {
-                argv: vec!["/bin/true".into()],
+                argv: vec!["/bin/sh".into(), "-c".into(), "true".into()],
             }),
             deadline_seconds: 5,
             absent_probe: None,
@@ -461,7 +470,7 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     let echo_resp = send_raw_http(&fd_addr, &req);
     let sep = echo_resp.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     assert_eq!(&echo_resp[sep + 4..], &payload[..]);
-    assert_eq!(inflight.active_http(), 0);
+    assert_http_drained(&inflight);
 
     // Mid-body upstream drop -> client receives < 1000 bytes (truncated/aborted, not clean 1000)
     let trunc = send_raw_http(
@@ -470,7 +479,7 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     );
     let sep_t = trunc.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     assert!(trunc[sep_t + 4..].len() < 1000);
-    assert_eq!(inflight.active_http(), 0);
+    assert_http_drained(&inflight);
 
     // WebSocket upgrade relay + excluded from inflight HTTP counter
     let mut ws = TcpStream::connect(&fd_addr).unwrap();
@@ -483,7 +492,7 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
     let n = ws.read(&mut head_buf).unwrap();
     assert!(String::from_utf8_lossy(&head_buf[..n]).starts_with("HTTP/1.1 101"));
     // While WS is open, active_http must be 0 (excluded from veto_inflight_requests)
-    assert_eq!(inflight.active_http(), 0);
+    assert_http_drained(&inflight);
     ws.write_all(b"ping-frame").unwrap();
     let mut echo_buf = [0u8; 32];
     let m = ws.read(&mut echo_buf).unwrap();
