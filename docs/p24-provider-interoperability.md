@@ -86,6 +86,53 @@ costs. The native wall measurement includes the daemon's local response. The sep
 console profile covers a fixed five-second refresh delay and measures its own
 cost, provider calls, daemon cost and observation age.
 
+## Matched ten-minute console profiles
+
+The selected Ops Man `3cd0c4b` Linux debug binary ran under an actual 120×40
+PTY. It used a configured five-second refresh delay and 100 navigation inputs
+per window. Each sequence used two disposable asleep services and the same
+live passive Resource Cop pin `0358205` with containment disabled. The two
+windows ran sequentially on one shared eight-logical-CPU Linux host. Separate
+private state and runtime directories ensured that actions, holds and
+reservations could not contaminate the passive comparison.
+
+| Metric | Frozen Python | Native |
+| --- | ---: | ---: |
+| Window (s) | 600.048 | 600.048 |
+| Completed Sleepi polls | 105 | 117 |
+| Effective seconds per poll | 5.715 | 5.129 |
+| Console CPU (%) | 1.067 | 1.012 |
+| Console peak RSS (KiB) | 6,976 | 6,872 |
+| Console key p95 (ms) | 24.86 | 23.47 |
+| Sleepi client CPU (%) | 10.605 | 0.073 |
+| Sleepi client CPU per call (ms) | 606.058 | 3.748 |
+| Sleepi client peak RSS (KiB) | 38,936 | 13,936 |
+| Sleepi daemon CPU (s) | 0.190 | 14.770 |
+| Sleepi daemon peak RSS (KiB) | 39,388 | 3,160 |
+| Resource Cop client CPU (%) | 0.149 | 0.174 |
+| Median / max provider sample age (ms) | 77.51 / 120.63 | 11.71 / 23.39 |
+| Console idle descriptors / children | 6 / 0 | 6 / 0 |
+| Combined console and waited child CPU (%) | 15.109 | 4.995 |
+
+The wrapper recorded waited client CPU and peak RSS on successful calls.
+Combined console CPU includes those clients and wrapper descendants. The
+resident Sleepi daemon is shown separately. Service starts, saved state and
+lease counters remained unchanged during both windows. Injecting a start
+counter increment failed the same passivity assertion. Each console met the
+CPU, RSS, key latency and steady descriptor and child thresholds on this
+two-service workload. These timings do not replace the full optimized R7
+fixture, SSH transport or platform trials. Observation age is measured on
+the provider host at the wrapper after child exit and therefore includes
+local reply time. Effective cadence is derived from completed calls across
+the entire window.
+
+Resource Cop was pinned by SHA-256 using
+`448b4cb78551b0e1a23b85625eb69acae59b59268119c7cc653f2872bcd99744` for the
+client and `292cb29709dde4072eb5bb66730822ddb6e99fe16cd62f39b1c617849c8281a5`
+for the daemon. These profiles use the first pin to maintain workload
+comparability. The separate installed action trial uses `f857bdf` with
+forwarded identities to verify post-check races.
+
 ## Reproduce in scratch
 
 Prepare the wheels and locked executable as in
