@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "ndx-au/sleepi",
-  "reconciledAt": "2026-12-16T00:05:10Z",
+  "reconciledAt": "2026-12-16T00:16:59Z",
   "roadmapSha256": "f22de937c71029b1e7e233671808d0c8a1783240626b210d8c11cb73047907fc",
   "phases": {
     "P00": {
@@ -1943,7 +1943,7 @@
           "url": "https://github.com/ndx-au/sleepi/issues/119",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T23:47:34Z",
+          "updatedAt": "2026-12-16T00:16:50Z",
           "evidence": [
             "https://github.com/ndx-au/sleepi/issues/119#issuecomment-7740096395",
             "https://github.com/ndx-au/sleepi/issues/119#issuecomment-7753653505",
@@ -2047,14 +2047,16 @@
         {
           "id": "P24-S02",
           "number": 129,
-          "evidence": [],
+          "evidence": [
+            "https://github.com/ndx-au/sleepi/issues/129#issuecomment-7754341953"
+          ],
           "blockingEvidence": [],
           "phaseExitReview": false,
           "phaseExitPassed": false,
           "url": "https://github.com/ndx-au/sleepi/issues/129",
-          "state": "OPEN",
-          "stateReason": null,
-          "updatedAt": "2026-12-15T23:47:07Z"
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "updatedAt": "2026-12-16T00:16:49Z"
         },
         {
           "id": "P24-S03",
@@ -2066,11 +2068,11 @@
           "url": "https://github.com/ndx-au/sleepi/issues/130",
           "state": "OPEN",
           "stateReason": null,
-          "updatedAt": "2026-12-15T23:47:08Z"
+          "updatedAt": "2026-12-16T00:16:52Z"
         }
       ]
     }
   },
-  "reconciledAtUtc": "2026-12-16T00:05:10Z",
-  "reconciled_at_utc": "2026-12-16T00:05:10Z"
+  "reconciledAtUtc": "2026-12-16T00:16:59Z",
+  "reconciled_at_utc": "2026-12-16T00:16:59Z"
 }
