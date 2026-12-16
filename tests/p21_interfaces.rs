@@ -488,15 +488,24 @@ fn p21_s02_proxy_streaming_wake_page_and_websocket() {
         b"GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
     )
     .unwrap();
-    let mut head_buf = [0u8; 256];
-    let n = ws.read(&mut head_buf).unwrap();
-    assert!(String::from_utf8_lossy(&head_buf[..n]).starts_with("HTTP/1.1 101"));
-    // While WS is open, active_http must be 0 (excluded from veto_inflight_requests)
+    let mut ws = BufReader::new(ws);
+    let mut line = String::new();
+    assert!(ws.read_line(&mut line).unwrap() > 0);
+    assert!(line.starts_with("HTTP/1.1 101"));
+    loop {
+        line.clear();
+        assert!(ws.read_line(&mut line).unwrap() > 0);
+        if line == "\r\n" {
+            break;
+        }
+    }
+    // An idle upgraded socket must stay connected and stay outside the HTTP veto.
+    thread::sleep(Duration::from_millis(50));
     assert_http_drained(&inflight);
-    ws.write_all(b"ping-frame").unwrap();
-    let mut echo_buf = [0u8; 32];
-    let m = ws.read(&mut echo_buf).unwrap();
-    assert_eq!(&echo_buf[..m], b"ping-frame");
+    ws.get_mut().write_all(b"ping-frame").unwrap();
+    let mut echo_buf = [0u8; 10];
+    ws.read_exact(&mut echo_buf).unwrap();
+    assert_eq!(&echo_buf, b"ping-frame");
 
     // Sanitize helpers
     assert_eq!(sanitize_return_path(Some("http://evil.com")), "/");

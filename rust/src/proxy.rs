@@ -166,6 +166,11 @@ pub fn spawn_front_door<C: FrontDoorController>(
         while !stop_clone.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, _)) => {
+                    // Darwin can inherit the listener's nonblocking flag.
+                    // The per-connection HTTP and WebSocket relays use blocking I/O.
+                    if stream.set_nonblocking(false).is_err() {
+                        continue;
+                    }
                     let c = Arc::clone(&controller);
                     let inf = Arc::clone(&inflight);
                     thread::spawn(move || handle_client(stream, c, inf));
