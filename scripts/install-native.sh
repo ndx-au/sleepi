@@ -1,32 +1,41 @@
 #!/bin/sh
-# Opt-in native Rust Sleepi user installer (M9 / P21-S03).
-# Preserves existing ~/.sleepi/config.json and user-edited files.
-# Python remains the default shipping runtime (scripts/install-user.sh) until P22.
+# Install a verified native binary without starting services.
 set -eu
 
 if [ "$(id -u)" -eq 0 ]; then
-  echo "install-native.sh: refuse to run as root; use systemd + /opt/sleepi/bin/sleepi for system installs." >&2
+  echo "install-native.sh: run as the installation user, or use the systemd guide." >&2
   exit 1
 fi
 
-BIN_SOURCE="${SLEEPI_NATIVE_BIN:-}"
-if [ -z "$BIN_SOURCE" ]; then
-  echo "install-native.sh: set SLEEPI_NATIVE_BIN=/path/to/sleepi (built via cargo build --release)" >&2
-  exit 1
-fi
-if [ ! -x "$BIN_SOURCE" ]; then
-  echo "install-native.sh: binary not executable: $BIN_SOURCE" >&2
+binary=${SLEEPI_NATIVE_BIN:-}
+if [ -z "$binary" ] || [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
+  echo "install-native.sh: set SLEEPI_NATIVE_BIN to the verified executable." >&2
   exit 1
 fi
 
-DEST_DIR="${HOME}/.local/bin"
-DEST_BIN="${DEST_DIR}/sleepi"
-mkdir -p "$DEST_DIR"
-cp "$BIN_SOURCE" "${DEST_BIN}.tmp"
-chmod 0755 "${DEST_BIN}.tmp"
-mv -f "${DEST_BIN}.tmp" "$DEST_BIN"
+destination="$HOME/.local/bin"
+launcher="$destination/sleepi"
+mkdir -p "$destination"
+if [ -d "$launcher" ]; then
+  echo "install-native.sh: $launcher is a directory." >&2
+  exit 1
+fi
 
-# Initialize ~/.sleepi/ without overwriting existing config.json or custom scripts
-"$DEST_BIN" init
-
-echo "Installed native sleepi to $DEST_BIN"
+staging=$(mktemp -d "$destination/.sleepi-install.XXXXXXXX")
+trap 'unlink "$staging/previous" 2>/dev/null || true; unlink "$staging/sleepi" 2>/dev/null || true; rmdir "$staging"' EXIT
+install -m 0755 "$binary" "$staging/sleepi"
+"$staging/sleepi" --help >/dev/null
+if [ -e "$launcher" ] || [ -L "$launcher" ]; then
+  cp -Pp "$launcher" "$staging/previous"
+fi
+mv -f "$staging/sleepi" "$launcher"
+if ! "$launcher" init; then
+  if [ -e "$staging/previous" ] || [ -L "$staging/previous" ]; then
+    mv -f "$staging/previous" "$launcher"
+  else
+    unlink "$launcher"
+  fi
+  echo "install-native.sh: initialization failed. Reverted the executable." >&2
+  exit 1
+fi
+printf 'Installed native sleepi to %s\n' "$launcher"

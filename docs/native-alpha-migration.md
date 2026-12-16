@@ -1,10 +1,10 @@
 # Native alpha migration and rollback
 
-Python is the default Sleepi installation. The native Linux alpha uses a
-separate opt-in installer and a release binary built from the candidate source.
-Keep the Python installation available throughout the trial. Use a disposable
-user home and loopback fixture for the rehearsal. The field trial, non-Linux
-qualification, packaging through NDU and cutover decision are tracked in
+The native binary is the shipping Sleepi alpha. When migrating from a Python
+alpha, preserve the original launcher, virtual environment, config and state
+for recovery. Rehearse in a disposable user home and loopback fixture first.
+Keep the Python virtual environment for any registered commands that invoke
+it. Live field and platform qualifications remain tracked in
 [#119](https://github.com/ndx-au/sleepi/issues/119).
 
 ## Prepare the rollback
@@ -60,7 +60,7 @@ qualification, packaging through NDU and cutover decision are tracked in
    PY
    ```
 
-## Opt in and verify
+## Install and verify
 
 With Python fully stopped, verify the checksum of the selected native release
 artifact against its trusted release record. Run the following from the
@@ -85,7 +85,7 @@ supervisor and roll back. Keep both supervisors serialized throughout.
    process and front-door listener are gone. Run the backup validation above
    before changing the active state or launcher. If validation fails, keep the
    backup and active files available for diagnosis.
-2. In the verified disposable fixture, save the current alpha state aside and
+2. With the supervisor stopped, save the current alpha state aside and
    restore a copy of the validated snapshot and the saved Python launcher. The
    staging launcher is moved into place on the same filesystem. If a copy
    fails, keep the supervisor stopped and restore the moved alpha state before
@@ -109,10 +109,9 @@ supervisor and roll back. Keep both supervisors serialized throughout.
 
 ## Reference and packaging
 
-The frozen Python executable reference is commit `2bf28fc`. NDU packaging
-coordination must record a signed release reference to that exact commit and
-retain the Python wheel and rollback command before any promotion. This
-workspace rehearsal creates no reference tag or release artifact on GitHub.
+The frozen Python executable reference is commit `2bf28fc`. The archived alpha.3 wheel and the original installation remain available for
+rollback. Download the signed alpha.4 native executable for your platform
+and verify the release checksum before switching.
 See the Rust runtime decision and the Linux comparison for scope and limits.
 
 - [Rust runtime decision](decisions/0015-rust-runtime.md)

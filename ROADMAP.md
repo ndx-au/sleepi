@@ -413,6 +413,11 @@ Use the [NDU contract](https://github.com/ndx-au/ndu/tree/main/protocol) and [P0
 
 ## M9 · Native Sleepi
 
+**Shipping decision.** Alpha.4 ships the Rust binary after the verified P23 and
+P24 candidate. The Python implementation remains the migration and recovery
+reference. Alpha publication leaves native fleet, operator, beta and workspace
+qualification open. See the [migration guide](docs/native-alpha-migration.md).
+
 Compose issues at phase entry. Use ADR 0015 for scope and retain the existing operator trials. Run Rust builds on the designated Debian proxy, serializing jobs per host. Defer expensive checks if it is unavailable. No live workload changes or release promotion without operator approval.
 
 ## P19 · Freeze the Python contract
@@ -479,7 +484,7 @@ Compose issues at phase entry. Use ADR 0015 for scope and retain the existing op
 
 **M9 entry.** P21 independent verification passed. P22 exhausted its two authorized fix passes with [F05 and F06 open](phase-fix-P22.md). Use the signed [PR #122 candidate](https://github.com/ndx-au/sleepi/pull/122) at `03736c1` as the implementation baseline, retaining its recovery/admission work and harnesses. Derive a separate candidate branch from that head and integrate current main before review. Check PR ownership and changes to the candidate before writing. This phase owns forward remediation and local independent evidence. P22 retains its historical findings, platform, packaging, operator and import gates.
 
-**Exit gates.** In matched disposable installed Linux environments, frozen Python and native must expose and cancel the same eligible startup wait. Pressure relief after accepted cancellation must leave zero starts and HTTP 503 without leaking reservations. Without cancellation, a valid confirmation must still precede exactly one successful start and eventual release. Preserve refusal, recovery and rollback behavior. Reconcile published comparison data with raw observations. Review the precise integrated candidate independently with known-bad controls for lost cancellation and an edited CPU count. Python remains the shipping runtime until P22 cutover gates pass.
+**Exit gates.** In matched disposable installed Linux environments, frozen Python and native must expose and cancel the same eligible startup wait. Pressure relief after accepted cancellation must leave zero starts and HTTP 503 without leaking reservations. Without cancellation, a valid confirmation must still precede exactly one successful start and eventual release. Preserve refusal, recovery and rollback behavior. Reconcile published comparison data with raw observations. Review the precise integrated candidate independently with known-bad controls for lost cancellation and an edited CPU count. The historical P23 review retained the P22 cutover gates. See the M9 shipping decision for the alpha.4 scope.
 
 ### Workslice mappings
 

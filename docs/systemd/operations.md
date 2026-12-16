@@ -1,7 +1,7 @@
 # Run Sleepi under systemd
 
 The reference unit uses Linux, one Sleepi process and a local persistent
-filesystem. The virtual environment lives at `/opt/sleepi`, the config and
+filesystem. The verified native binary lives at `/opt/sleepi/bin/sleepi`, the config and
 working directory at `/etc/sleepi`, and saved records at `/var/lib/sleepi`.
 Use a different front-door and upstream address for each service. For a local
 fixture, use `127.0.0.1:8080` to reach an app on `127.0.0.1:8081`, and
@@ -13,22 +13,21 @@ configuration. Record the app's current listener, `systemctl cat APP.service`,
 with an identifying application marker. Use this baseline in the rollback.
 For each app, configure read-only readiness, absence and idle probes along
 with lifecycle actions. Follow the [configuration reference](../configuration.md)
-in the source distribution, or `share/sleepi/configuration.md` in the installed
-environment.
+for the release revision.
 
 ## Install and start
 
 Create a dedicated account and config directory on the disposable host.
-Install the wheel built at the revision under test.
+Verify the native executable against its release checksum before installation.
 
 ```sh
 sudo useradd --system --user-group --shell /usr/sbin/nologin sleepi
 sudo install -d -o root -g sleepi -m 0750 /etc/sleepi
-sudo python3 -m venv /opt/sleepi
-sudo /opt/sleepi/bin/python -m pip install /path/to/sleepi-0.1.0-py3-none-any.whl
+sudo install -d -m 0755 /opt/sleepi/bin
+sudo install -m 0755 /path/to/verified/sleepi /opt/sleepi/bin/sleepi
 sudo install -o root -g sleepi -m 0640 ./config.json /etc/sleepi/config.json
 sudo install -m 0755 scripts/sleepi-system /usr/local/bin/sleepi-system
-sudo install -m 0644 /opt/sleepi/share/sleepi/sleepi.service /etc/systemd/system/sleepi.service
+sudo install -m 0644 docs/systemd/sleepi.service /etc/systemd/system/sleepi.service
 ```
 
 Install the configured scripts at their configured paths. Grant the

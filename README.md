@@ -1,46 +1,35 @@
 # Sleepi
 
-Sleepi lets occasionally used HTTP services sleep between visits. A small Python proxy keeps the same URL available and starts the application on explicit request. Applications can run as standalone processes or as an owned group of Docker Compose services.
+Sleepi lets occasionally used HTTP services sleep between visits. A small Rust proxy keeps the same URL available and starts the application on explicit request. Applications can run as standalone processes or as an owned group of Docker Compose services.
 
-Sleepi runs in the foreground on Python 3.11+ and reads declarative JSON. It works without Docker, Resource Cop or an external reverse proxy. See [platform support](docs/platform-support.md) for tested environments. Debian has been verified. Live macOS, FreeBSD and WSL 2 qualification remains open.
-
-## NDX developer utilities · alpha
-
-Signed in to GitHub CLI as an active **ndx-au** member? Install all four tools from any directory on Linux, WSL 2 or macOS.
-
-```sh
-curl -fsSL https://ndx.au/ndx-dev-utils | sh
-```
-
-For development use the [NDU GitHub source](https://github.com/ndx-au/ndu#development). The website tracks published releases.
-
-If the website endpoint is unavailable, use the identical release copy.
-
-```sh
-curl -fsSL https://github.com/ndx-au/sleepi/releases/download/v0.1.0-alpha.3/ndx-dev-utils.sh | sh
-```
-
-[ndx-dev-utils](https://github.com/ndx-au/ndu/blob/main/docs/ndx-dev-utils.md) checks membership and repository access before installing into `~/.local/bin`. Requires Python 3.11+ with venv and pip or uv. Resource Cop starts in observation mode. Review Sleepi's boot policies first because it can start or stop configured workloads. For binaries only, end the command with `| sh -s -- --no-services` instead of `| sh`.
-
-Existing commands? Answer `y` to back them up and replace them. Press Enter to cancel. To approve replacement in advance, use `curl -fsSL https://ndx.au/ndx-dev-utils | sh -s -- --replace`.
-
-Run `~/.local/bin/ndx-dev-utils --quiet` to refresh silently. Run `~/.local/bin/ndx-dev-utils -rm` to uninstall with confirmation. The standalone instructions below remain available.
+Sleepi runs in the foreground and reads declarative JSON. It works without Docker, Resource Cop or an external reverse proxy. See [platform support](docs/platform-support.md) for tested environments. Debian has been verified. Live macOS, FreeBSD and WSL 2 qualification remains open.
 
 ## Install for the current user
 
-From a checkout of this repository, as the account that will run Sleepi:
+Download the executable for your operating system and architecture from the
+[alpha releases](https://github.com/ndx-au/sleepi/releases). Linux uses
+`sleepi-linux-x86_64` or `sleepi-linux-aarch64`. macOS uses
+`sleepi-darwin-x86_64` or `sleepi-darwin-aarch64`. Verify the executable
+against the release's `SHA256SUMS` before running it.
 
 ```sh
-./scripts/install-user.sh
+install -d "$HOME/.local/bin"
+install -m 0755 ./sleepi-linux-x86_64 "$HOME/.local/bin/sleepi"
+"$HOME/.local/bin/sleepi" init
 ```
 
-Run the installer as an ordinary user. It requires `python3 -m venv` (the `python3-venv` package on Debian). It creates an isolated environment and the launcher at `~/.local/bin/sleepi`. It prints that absolute launcher path. When `~/.local/bin` is not on `PATH`, it prints the `export` that adds it. The first run writes `~/.sleepi/AGENTS.md`, `~/.sleepi/config.json`, and the bundled test service in `~/.sleepi/svc/test/`. Follow those notes to run the test service and, later, to move a service to system scope. Running the installer again upgrades the program and leaves an existing configuration, customized notes, and edited helper scripts in place.
+Use the example filename that matches your machine. Add `$HOME/.local/bin`
+to your `PATH` for bare `sleepi` commands. The executable ships with a
+Python-free demo. The external lifecycle commands defined by an existing
+configuration may have their own runtime dependencies.
 
-To install a built wheel instead of this checkout, pass the wheel path. The script and `share/user-kit/` still come from this checkout:
-
-```sh
-./scripts/install-user.sh dist/sleepi-0.1.0-py3-none-any.whl
-```
+When upgrading a Python alpha, follow the
+[migration and rollback guide](docs/native-alpha-migration.md) before
+replacing the launcher. The Python source, historic wheel and legacy
+installer support reference and rollback work. The old suite installer at
+`ndx.au` resolves its previously pinned artifacts. Consult the
+[NDU development channel](https://github.com/ndx-au/ndu#development) for suite
+integration status.
 
 ## Try the bundled service
 
@@ -50,7 +39,7 @@ On a fresh user install, start the foreground daemon in one terminal. If you alr
 ~/.local/bin/sleepi
 ```
 
-Open [the test front door](http://127.0.0.1:18766/). It should stay asleep until you click **Wake service** or request a wake from a second terminal as the same user.
+Open [the test front door](http://127.0.0.1:8080/). It should stay asleep until you click **Wake service** or request a wake from a second terminal as the same user.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -59,7 +48,7 @@ sleepi wake test
 sleepi status
 ```
 
-Refresh the page when ready to see `sleepi-test-upstream`. Leave it quiet and check `sleepi status` again. The demo uses a three-second idle threshold and a three-second minimum awake time. See `~/.sleepi/svc/test/AGENTS.md` for the expected start and stop counts.
+Refresh the page when ready to see `Sleepi native demo service is awake!`. Leave it quiet and check `sleepi status` again. The demo uses a 30-second idle threshold and a ten-second minimum awake time. See `~/.sleepi/svc/test/AGENTS.md` for the expected start and stop counts.
 
 ## What visitors see
 
@@ -69,7 +58,7 @@ Visitors use the same URL whether the service is awake or asleep. While awake, S
 
 Start with a noncritical tool used interactively, such as a document converter with a visible queue. Follow the [setup assessment](docs/setup.md#check-eligibility-before-enabling-sleep) with teardown disabled. Check during an upload, after the client disconnects, while the worker runs and during a download. A quiet HTTP connection tells you nothing about queued work. Keep automatic sleep off if accepted jobs can arrive during teardown or an unattended caller cannot wait for a manual wake.
 
-- For a [Compose group](share/user-kit/COMPOSE.md), use the installed `~/.sleepi/COMPOSE.md` with the local interpreter path. Leave shared dependencies running.
+- For Docker Compose, use lifecycle commands and activity probes that cover the whole group. Existing configurations that call the [reference Python helper](share/user-kit/COMPOSE.md) need its original interpreter until those commands are migrated. Leave shared dependencies running.
 - For several heavy applications, [optional startup admission](docs/configuration.md#optional-startup-capacity) on Linux can coordinate wakes with a compatible [Resource Cop v1 provider](docs/decisions/0011-startup-capacity.md). Admission is off by default. When enabled, an unavailable provider blocks startup. Resource pressure never authorizes shutdown.
 - Use the [developer trial](docs/trials/p10/README.md) to compare resource use and wake latency. The [Frodo household trial](PRD.md#frodo-trial) evaluates Immich separately.
 
@@ -106,7 +95,7 @@ For a browser overview, run `sleepi dashboard` as the daemon user and open `http
 
 ## Development
 
-For a package-only install, run `python -m pip install .` in a virtual environment. The user installer adds the demo and setup instructions. Run `python -m unittest discover -v` from the checkout with the package installed. The [exit report](full-auto-exit.md) records independent checks, optional integrations and outstanding field trials.
+Build the native executable with `cargo +1.97.1 build --locked --release --bin sleepi` and run checks with `cargo +1.97.1 test --locked`. The [exit report](full-auto-exit.md) records independent checks, optional integrations and outstanding field trials.
 
 See the [product requirements](PRD.md). Contributors follow the [agent guide](AGENTS.md), [roadmap](ROADMAP.md), and [progress log specification](.progress/README.md).
 

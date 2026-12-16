@@ -1,30 +1,64 @@
-name: Suite wheel
+name: Native Sleepi
 on:
   workflow_dispatch:
   push:
-    branches: ['release/dev-utils-*']
+    branches: [main, 'release/dev-utils-*']
+    tags: ['v*-alpha.*']
+  pull_request:
 permissions:
   contents: read
 jobs:
-  verify:
+  package:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        include:
+          - os: ubuntu-24.04
+            asset: sleepi-linux-x86_64
+          - os: ubuntu-24.04-arm
+            asset: sleepi-linux-aarch64
+          - os: macos-15-intel
+            asset: sleepi-darwin-x86_64
+          - os: macos-15
+            asset: sleepi-darwin-aarch64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - run: rustup toolchain install 1.97.1 --profile minimal --component clippy,rustfmt
+      - run: cargo +1.97.1 fmt --check
+      - run: cargo +1.97.1 clippy --locked --all-targets -- -D warnings
+      - run: cargo +1.97.1 test --locked
+      - run: cargo +1.97.1 build --locked --release --bin sleepi
+      - name: Verify native installation and upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          export HOME="$RUNNER_TEMP/sleepi-home"
+          install -d -m 0700 "$HOME"
+          export SLEEPI_NATIVE_BIN="$GITHUB_WORKSPACE/target/release/sleepi"
+          sh "$GITHUB_WORKSPACE/scripts/install-native.sh"
+          "$HOME/.local/bin/sleepi" --help
+          printf '\n' >> "$HOME/.sleepi/config.json"
+          cp "$HOME/.sleepi/config.json" config.before
+          printf '# operator edit\n' >> "$HOME/.sleepi/svc/test/idle.sh"
+          cp "$HOME/.sleepi/svc/test/idle.sh" idle.before
+          install -d "$HOME/.sleepi/config.json.state"
+          printf 'preserve\n' > "$HOME/.sleepi/config.json.state/test"
+          sh "$GITHUB_WORKSPACE/scripts/install-native.sh"
+          cmp config.before "$HOME/.sleepi/config.json"
+          cmp idle.before "$HOME/.sleepi/svc/test/idle.sh"
+          test "$(cat "$HOME/.sleepi/config.json.state/test")" = preserve
+          cmp "$SLEEPI_NATIVE_BIN" "$HOME/.local/bin/sleepi"
+      - name: Stage native executable
+        run: |
+          mkdir dist
+          install -m 0755 target/release/sleepi "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
         with:
-          python-version: '3.12'
-      - run: |
-          python -m pip wheel --no-deps . -w dist
-          python -m pip install dist/*.whl
-          (cd "$RUNNER_TEMP" && sleepi --help)
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-venv
-      - if: runner.os == 'Linux'
-        run: python -m unittest discover
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error

@@ -57,7 +57,7 @@ Default to ephemeral GitHub-hosted runners (for example `ubuntu-latest`) with le
 
 ## Sleepi project scope
 
-Use PRD.md for the Python prototype contract and the Frodo field trial. Runtime commands in the README describe planned behavior.
+Use PRD.md for the original service contract and field trials. The supported product entry point is the Rust binary. Python is retained for historical comparison and rollback.
 
 ## Set up a service
 

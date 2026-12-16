@@ -1,4 +1,5 @@
 #!/bin/sh
+# Frozen Python reference installer. For the release product see install-native.sh.
 # Install Sleepi for the current user. No elevated privileges are required.
 set -eu
 

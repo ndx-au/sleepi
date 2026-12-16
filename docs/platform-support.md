@@ -1,11 +1,15 @@
 # Platform support
 
-This page lists only environments, filesystem properties, and supervisor
-steps that a closed issue has recorded. A row without that citation is not
-a support claim. Python on a qualified host is the interpreter that host
-ran. The package still requires Python 3.11 or newer
-(`requires-python >= 3.11` in `pyproject.toml`); that floor is not itself a
-tested version.
+The native Rust alpha supplies Linux and macOS executables for x86_64 and
+arm64. Installed native lifecycle and Ops Man compatibility were
+independently rehearsed on Linux at [P24](https://github.com/ndx-au/sleepi/issues/130).
+Hosted macOS packaging and tests cover the release build. Physical platform
+and operator qualifications remain tracked in
+[#119](https://github.com/ndx-au/sleepi/issues/119).
+
+The Python measurements and installer behavior below are historical
+reference evidence. Python remains available for legacy helper commands,
+rollback and comparisons.
 
 ## Tested environments
 

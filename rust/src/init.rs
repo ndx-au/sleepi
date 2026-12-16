@@ -14,9 +14,9 @@ use crate::config::load_config;
 
 pub const WIKI_URL: &str = "https://github.com/ndx-au/sleepi/wiki";
 
-const AGENTS_MD: &str = include_str!("../../share/user-kit/AGENTS.md");
-const COMPOSE_MD: &str = include_str!("../../share/user-kit/COMPOSE.md");
-const TEST_AGENTS_MD: &str = include_str!("../../share/user-kit/svc/test/AGENTS.md");
+const AGENTS_MD: &str = include_str!("../../share/native-kit/AGENTS.md");
+const COMPOSE_MD: &str = include_str!("../../share/native-kit/COMPOSE.md");
+const TEST_AGENTS_MD: &str = include_str!("../../share/native-kit/test.md");
 
 /// Print `sleepi init --help`.
 pub fn print_init_help() {
