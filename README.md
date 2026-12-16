@@ -1,5 +1,7 @@
 # Sleepi
 
+> Standalone development has ended. This repository remains available for reference and existing releases. Development continues privately in NDU pending public beta.
+
 Sleepi lets occasionally used HTTP services sleep between visits. A small Rust proxy keeps the same URL available and starts the application on explicit request. Applications can run as standalone processes or as an owned group of Docker Compose services.
 
 Sleepi runs in the foreground and reads declarative JSON. It works without Docker, Resource Cop or an external reverse proxy. See [platform support](docs/platform-support.md) for tested environments. Debian has been verified. Live macOS, FreeBSD and WSL 2 qualification remains open.
